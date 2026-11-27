@@ -75,9 +75,24 @@ describe('Screens backed by the API', () => {
     signIn(makeUser('Department Manager'))
     wrapper = await mountAt('/')
     const nav = wrapper.find('nav').exists() ? wrapper.find('nav').text() : wrapper.text()
-    expect(nav).not.toContain('HR Administration')
-    expect(nav).toContain('Attendance & Shifts')
-    expect(nav).toContain('Leave Management')
+    expect(nav).not.toContain('Administration')
+    expect(nav).not.toContain('Roles & Permissions')
+    expect(nav).toContain('Time & Attendance')
+    expect(nav).toContain('Leave')
+  })
+
+  it('groups the sidebar into menus that open the right page tab', async () => {
+    stubBackend()
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/leaves?tab=holidays')
+    const group = wrapper.find('[data-nav-group="leave"]')
+    expect(group.find('button[aria-expanded="true"]').exists()).toBe(true)
+    expect(group.find('[aria-current="page"]').text()).toBe('Holiday Calendar')
+
+    const admin = wrapper.find('[data-nav-group="admin"]')
+    expect(admin.text()).toContain('Administration')
+    await admin.find('button').trigger('click')
+    expect(admin.find('[data-nav-link="Roles & Permissions"]').attributes('href')).toBe('/admin?tab=roles')
   })
 
   it('shows Super Admin the department-wise attendance register and shift templates', async () => {

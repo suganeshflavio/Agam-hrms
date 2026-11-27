@@ -69,6 +69,9 @@ const ESS_TABS: EssTab[] = ['overview', 'leaves', 'payslips', 'attendance', 'wfh
 const tabFromRoute = () => (ESS_TABS.includes(route.query.tab as EssTab) ? (route.query.tab as EssTab) : 'overview')
 const activeTab = ref<EssTab>(tabFromRoute())
 watch(() => route.query.tab, () => (activeTab.value = tabFromRoute()))
+// Keep ?tab= in step with the open tab so the sidebar highlights it.
+const essRouter = useRouter()
+watch(activeTab, (t) => route.query.tab !== t && essRouter.replace({ query: { ...route.query, tab: t } }))
 const isLeaveModalOpen = ref(false)
 const selectedPayslip = ref<Payslip | null>(null)
 const notification = ref('')

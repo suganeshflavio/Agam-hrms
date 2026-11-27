@@ -1,16 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRoute, useRouter, RouterLink } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import {
-  LayoutDashboard,
-  ShieldCheck,
-  Users,
-  UserCheck,
-  ListTodo,
-  FolderKanban,
-  Clock,
-  CalendarCheck,
-  Banknote,
   LogOut,
   Menu,
   X,
@@ -19,18 +10,17 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
-  BadgeCheck,
-  BarChart3,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import SidebarNav from '@/components/layout/SidebarNav.vue'
+import { buildNavigation } from '@/components/layout/navigation'
 import AppLogo from '@/components/common/AppLogo.vue'
 import ZohoAuthLogo from '@/components/common/ZohoAuthLogo.vue'
 import { useAppSelector, useAppDispatch } from '@/redux/vueAdapter'
 import { logout } from '@/redux/slices/authSlice'
 
-const route = useRoute()
 const router = useRouter()
 const dispatch = useAppDispatch()
 const mobileMenuOpen = ref(false)
@@ -54,49 +44,7 @@ const can = (module: string, action: 'view' = 'view') =>
 // Menu visibility follows HR Administration -> Roles & Permissions (the
 // "Read" column), sent by the backend and refreshed without re-login.
 // Own attendance, leave and self-service only need an employee profile.
-const navSections = computed(() => {
-  const hasEmployeeProfile = !!authUser.value?.employeeId
-
-  const sections = [
-    {
-      title: 'Overview',
-      items: [
-        { name: 'Dashboard', path: '/', icon: LayoutDashboard },
-      ],
-    },
-    {
-      title: 'Release 1 • Core HRMS',
-      badge: 'Active',
-      items: [
-        { name: 'HR Administration', path: '/admin', icon: ShieldCheck, permission: 'admin' },
-        { name: 'Employee Onboarding', path: '/employees', icon: Users, permission: 'employees' },
-        { name: 'Probation Reviews', path: '/probation', icon: BadgeCheck, permission: 'employees', team: true },
-        { name: 'Attendance & Shifts', path: '/attendance', icon: Clock, permission: 'attendance', selfService: true },
-        { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
-        { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
-        { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck, selfService: true },
-        { name: 'Reports', path: '/reports', icon: BarChart3, permission: 'attendance', team: true },
-      ].filter((item) => (item.selfService && hasEmployeeProfile) || ('team' in item && authUser.value?.managesTeam) || (item.permission ? can(item.permission) : false)),
-    },
-    {
-      title: 'Work',
-      items: [
-        // Employees: one "My Tasks" screen (todos + their project tasks). Roles with
-        // Projects & Tasks access also get the Projects page to manage projects.
-        { name: 'My Tasks', path: '/todos', icon: ListTodo, selfService: true },
-        { name: 'Projects', path: '/projects', icon: FolderKanban, permission: 'projects' },
-      ].filter((item) => (item.selfService && hasEmployeeProfile) || (item.permission ? can(item.permission) : false)),
-    },
-  ]
-
-  return sections.filter((section) => section.items.length > 0)
-})
-
-const isActive = (path: string) => {
-  if (!route || !route.path) return false
-  if (path === '/') return route.path === '/'
-  return route.path.startsWith(path)
-}
+const navGroups = computed(() => buildNavigation(authUser.value, (module) => can(module)))
 
 const handleLogout = () => {
   dispatch(logout())
@@ -153,51 +101,9 @@ const handleLogout = () => {
         </button>
       </div>
 
-      <!-- Navigation Sections -->
-      <nav class="flex-1 px-3 py-4 space-y-5 overflow-y-auto custom-scrollbar">
-        <div v-for="section in navSections" :key="section.title" class="space-y-1">
-          <!-- Section Title (Only when expanded) -->
-          <!-- <div
-            v-if="!isCollapsed"
-            class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center justify-between"
-          >
-            <span>{{ section.title }}</span>
-            <span
-              v-if="section.badge"
-              :class="[
-                'text-[9px] px-1.5 py-0.2 rounded font-semibold',
-                section.badge === 'Active'
-                  ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#1989d9] dark:text-[#38a5e4] border border-[#1989d9]/20'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
-              ]"
-            >
-              {{ section.badge }}
-            </span>
-          </div> -->
-
-          <!-- Section Divider (When collapsed) -->
-          <!-- <div v-else class="my-2 border-t border-slate-100 dark:border-slate-800/80"></div> -->
-
-          <!-- Navigation Items -->
-          <RouterLink
-            v-for="item in section.items"
-            :key="item.path"
-            :to="item.path"
-            :title="isCollapsed ? item.name : undefined"
-            :class="[
-              'flex items-center rounded-xl text-xs font-medium transition-all duration-150',
-              isCollapsed
-                ? 'justify-center p-3 w-11 h-11 mx-auto'
-                : 'gap-3 px-3 py-2.5',
-              isActive(item.path)
-                ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold border-l-2 border-[#1989d9] shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
-            ]"
-          >
-            <component :is="item.icon" class="w-4 h-4 shrink-0" />
-            <span v-if="!isCollapsed" class="truncate">{{ item.name }}</span>
-          </RouterLink>
-        </div>
+      <!-- Navigation -->
+      <nav class="flex-1 px-3 py-4 overflow-y-auto custom-scrollbar" aria-label="Main menu">
+        <SidebarNav :groups="navGroups" :collapsed="isCollapsed" />
       </nav>
 
       <!-- User Profile Card in Sidebar -->
@@ -287,26 +193,9 @@ const handleLogout = () => {
       v-if="mobileMenuOpen"
       class="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 space-y-4 max-h-[75vh] overflow-y-auto"
     >
-      <div v-for="section in navSections" :key="section.title" class="space-y-1">
-        <!-- <p class="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 px-2">
-          {{ section.title }}
-        </p> -->
-        <RouterLink
-          v-for="item in section.items"
-          :key="item.path"
-          :to="item.path"
-          @click="mobileMenuOpen = false"
-          :class="[
-            'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium',
-            isActive(item.path)
-              ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold'
-              : 'text-slate-600 dark:text-slate-300'
-          ]"
-        >
-          <component :is="item.icon" class="w-4 h-4" />
-          <span>{{ item.name }}</span>
-        </RouterLink>
-      </div>
+      <nav aria-label="Main menu">
+        <SidebarNav :groups="navGroups" @navigate="mobileMenuOpen = false" />
+      </nav>
 
       <div class="pt-3 border-t border-slate-200 dark:border-slate-800">
         <button

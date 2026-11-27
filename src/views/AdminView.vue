@@ -25,9 +25,11 @@ import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Empl
 import type { ApiError } from '@/services/apiClient'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import { useTabQuery } from '@/composables/useTabQuery'
 import { refreshSession } from '@/services/sessionSync'
 
 const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments'>('company')
+useTabQuery(activeTab, ['company', 'branches', 'grades', 'roles', 'workflows', 'departments'] as const)
 
 // Access from Roles & Permissions: HR Administration row
 // (Read = view, Write = add/edit, Delete = remove).
