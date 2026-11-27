@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BarChart3, Download, FileSpreadsheet } from '@lucide/vue'
+import { BarChart3, CalendarCheck, Clock, Download, FileSpreadsheet, Users, Wallet, FolderKanban, LogOut } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
@@ -22,6 +22,16 @@ const selectedName = ref<string>((route.query.report as string) || '')
 const selected = computed<ReportDefinition | undefined>(
   () => available.value.find((r) => r.name === selectedName.value) || available.value[0],
 )
+const GROUP_ICONS: Record<string, unknown> = {
+  Attendance: Clock, Leave: CalendarCheck, Payroll: Wallet, Employees: Users, Projects: FolderKanban, Exit: LogOut,
+}
+const activeGroup = ref<string>('')
+watch(selected, (r) => r && (activeGroup.value = r.group), { immediate: true })
+const pickGroup = (g: string) => {
+  activeGroup.value = g
+  const first = available.value.find((r) => r.group === g)
+  if (first) selectedName.value = first.name
+}
 watch(selected, (r) => r && route.query.report !== r.name && router.replace({ query: { ...route.query, report: r.name } }))
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -82,20 +92,44 @@ const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-70
       You don't have access to any reports.
     </p>
 
-    <div v-else class="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5">
-      <nav class="space-y-4" aria-label="Reports">
-        <div v-for="g in groups" :key="g">
-          <p class="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ g }}</p>
-          <button
-            v-for="r in available.filter((x) => x.group === g)" :key="r.name" type="button" :data-report="r.name"
-            class="w-full text-left px-3 py-2 rounded-xl text-sm font-semibold cursor-pointer flex items-center gap-2"
-            :class="selected?.name === r.name ? 'bg-[#1989d9] text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
-            @click="selectedName = r.name"
+    <template v-else>
+      <!-- Category tabs -->
+      <div class="flex flex-wrap gap-2" role="tablist" aria-label="Report categories">
+        <button
+          v-for="g in groups" :key="g" type="button" role="tab" :aria-selected="activeGroup === g"
+          class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors"
+          :class="activeGroup === g
+            ? 'bg-[#1989d9] border-[#1989d9] text-white shadow-sm shadow-[#1989d9]/30'
+            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'"
+          @click="pickGroup(g)"
+        >
+          <component :is="GROUP_ICONS[g] || BarChart3" class="w-4 h-4" /> {{ g }}
+          <span class="opacity-70">{{ available.filter((r) => r.group === g).length }}</span>
+        </button>
+      </div>
+
+      <!-- Reports in the category -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        <button
+          v-for="r in available.filter((x) => x.group === activeGroup)" :key="r.name" type="button" :data-report="r.name"
+          class="text-left p-4 rounded-2xl border transition-all cursor-pointer flex gap-3"
+          :class="selected?.name === r.name
+            ? 'bg-sky-50 dark:bg-sky-950/40 border-[#1989d9] ring-2 ring-[#1989d9]/20'
+            : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-[#1989d9]/50 hover:shadow-sm'"
+          @click="selectedName = r.name"
+        >
+          <span
+            class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            :class="selected?.name === r.name ? 'bg-[#1989d9] text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'"
           >
-            <BarChart3 class="w-4 h-4 shrink-0" /> {{ r.title }}
-          </button>
-        </div>
-      </nav>
+            <BarChart3 class="w-4 h-4" />
+          </span>
+          <span class="min-w-0">
+            <span class="block text-sm font-bold text-slate-900 dark:text-white">{{ r.title }}</span>
+            <span class="block text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{{ r.description }}</span>
+          </span>
+        </button>
+      </div>
 
       <section v-if="selected" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden min-w-0">
         <div class="p-5 border-b border-slate-100 dark:border-slate-800 space-y-3">
@@ -157,6 +191,6 @@ const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-70
           </table>
         </div>
       </section>
-    </div>
+    </template>
   </div>
 </template>
