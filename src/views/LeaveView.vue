@@ -30,7 +30,6 @@ import FormTextarea from '@/components/forms/FormTextarea.vue'
 import LeaveEncashments from '@/components/leave/LeaveEncashments.vue'
 import { apiBlob, type ApiError } from '@/services/apiClient'
 import { usePermissions } from '@/composables/usePermissions'
-import { useTabQuery } from '@/composables/useTabQuery'
 
 const currentUser = useAppSelector((state) => state.auth.user)
 // Access from Roles & Permissions: Leave Management row. Approve/Reject
@@ -78,7 +77,6 @@ const [deleteHoliday] = useApiMutation(hrmsApi.endpoints.deleteHoliday)
 // Tab & Filter State
 type LeaveTab = 'requests' | 'policies' | 'holidays' | 'encashment'
 const activeTab = ref<LeaveTab>('requests')
-useTabQuery(activeTab, ['requests', 'policies', 'holidays', 'encashment'] as const)
 const activeFilter = ref<'All' | 'Pending' | 'Approved' | 'Rejected'>('All')
 const isModalOpen = ref(false)
 const notification = ref('')

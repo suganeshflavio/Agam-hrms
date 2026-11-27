@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   Clock,
   Calendar,
@@ -219,26 +219,9 @@ const applySubTab = () => {
   if (route.query.sub === 'wfh' || route.query.sub === 'regularizations') approvalTab.value = route.query.sub
 }
 applySubTab()
-// Sidebar submenus open a tab directly with ?tab=calendar|daily|regularizations|shifts.
-type AttendanceTab = 'daily' | 'calendar' | 'regularizations' | 'shifts'
-const tabAllowed = (t: string): t is AttendanceTab =>
-  (t === 'calendar' && hasEmployeeProfile.value) || (t === 'daily' && showRegister.value) ||
-  (t === 'regularizations' && showRegularizations.value) || (t === 'shifts' && canViewAll.value)
-const applyTabQuery = () => {
-  const t = route.query.tab
-  if (typeof t === 'string' && tabAllowed(t)) activeTab.value = t
-}
-applyTabQuery()
 watch(() => [route.query.tab, route.query.sub], () => {
   if (wantsApprovals()) activeTab.value = 'regularizations'
-  applyTabQuery()
   applySubTab()
-})
-const router = useRouter()
-watch(activeTab, (t) => {
-  if (route.query.tab !== t && !(t === 'regularizations' && route.query.tab === 'approvals')) {
-    router.replace({ query: { ...route.query, tab: t } })
-  }
 })
 watch(regularizeDate, (date) => {
   if (date) activeTab.value = 'calendar'
