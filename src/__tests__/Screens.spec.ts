@@ -563,4 +563,14 @@ describe('Screens backed by the API', () => {
     expect(wrapper.text()).toContain('Asha Iyer')
     expect(wrapper.text()).toContain('On duty')
   })
+  it('refreshes the data on screen from the top bar', async () => {
+    const fetchMock = stubBackend({ 'GET /app/probation': [] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/probation')
+    const calls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/app/probation')).length
+    const before = calls()
+    await wrapper.find('header [data-refresh]').trigger('click')
+    await settle()
+    expect(calls()).toBeGreaterThan(before)
+  })
 })

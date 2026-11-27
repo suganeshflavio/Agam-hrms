@@ -36,10 +36,8 @@ import type {
   ReportResult,
 } from '@/types/hrms'
 
-export const hrmsApi = createApi({
-  reducerPath: 'hrmsApi',
-  baseQuery: fakeBaseQuery(),
-  tagTypes: [
+/** Every cache tag; invalidating one refetches the queries on screen that use it. */
+export const API_TAGS = [
     'Stats',
     'Company',
     'Branches',
@@ -62,7 +60,13 @@ export const hrmsApi = createApi({
     'Workflows',
     'Notifications',
     'Probation',
-  ],
+] as const
+export type ApiTag = (typeof API_TAGS)[number]
+
+export const hrmsApi = createApi({
+  reducerPath: 'hrmsApi',
+  baseQuery: fakeBaseQuery(),
+  tagTypes: API_TAGS,
   endpoints: (builder) => ({
     // Dashboard Stats (Release 1)
     getStats: builder.query<HRMSDashboardStats, void>({

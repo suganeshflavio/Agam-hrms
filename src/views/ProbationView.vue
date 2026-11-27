@@ -7,6 +7,7 @@ import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import type { ApiError } from '@/services/apiClient'
 import type { ProbationRecord } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // Probation management (SRS 6.3): who is on probation, manager feedback, HR confirm / extend.
 const router = useRouter()
@@ -70,9 +71,12 @@ const input = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border
 
 <template>
   <div class="space-y-5 max-w-6xl mx-auto">
-    <div>
-      <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Probation Reviews</h1>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Employees on probation. Managers give feedback; HR confirms or extends.</p>
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Probation Reviews</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Employees on probation. Managers give feedback; HR confirms or extends.</p>
+      </div>
+      <RefreshButton class="self-start sm:self-auto" :tags="['Probation']" label="Refresh" />
     </div>
 
     <div class="flex flex-wrap gap-2 text-xs">

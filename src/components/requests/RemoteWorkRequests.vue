@@ -8,6 +8,7 @@ import type { ApiError } from '@/services/apiClient'
 import type { RemoteWorkRequest } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
 import ListPagination from '@/components/common/ListPagination.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // Work-from-home applications: applied for a date range like leave and approved
 // through the company's WFH approval workflow. Approved days show as "WFH" in
@@ -138,6 +139,7 @@ const inputCls =
         </div>
       </div>
       <div class="scroll-row items-center gap-2 max-w-full">
+        <RefreshButton compact :tags="['RemoteWork', 'Attendance']" label="Refresh applications" />
         <div class="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 shrink-0">
           <button
             v-for="f in (['Pending', 'All'] as const)" :key="f"

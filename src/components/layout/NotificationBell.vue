@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { BadgeCheck, Bell, CheckCheck, CheckCircle2, ClipboardCheck, Clock, FolderKanban, Hourglass, ListTodo, PartyPopper, XCircle } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 import { store } from '@/redux/store'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import type { AppNotification } from '@/types/notifications'
@@ -116,6 +117,8 @@ const ago = (iso: string) => {
         <p class="text-sm font-bold text-slate-900 dark:text-white">
           Notifications <span v-if="unreadCount" class="ml-1 text-xs font-semibold text-rose-500">{{ unreadCount }} new</span>
         </p>
+        <div class="flex items-center gap-2">
+        <RefreshButton compact :tags="['Notifications']" label="Refresh notifications" />
         <button
           v-if="unreadCount" type="button" :disabled="markingAll"
           class="flex items-center gap-1 text-xs font-bold text-[#1989d9] hover:underline disabled:opacity-50 cursor-pointer"
@@ -123,6 +126,7 @@ const ago = (iso: string) => {
         >
           <CheckCheck class="w-3.5 h-3.5" /> Mark all read
         </button>
+        </div>
       </div>
 
       <div class="max-h-[70vh] sm:max-h-[28rem] overflow-y-auto">

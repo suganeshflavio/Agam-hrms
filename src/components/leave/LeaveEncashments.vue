@@ -8,6 +8,7 @@ import { useMoney } from '@/composables/useMoney'
 import type { ApiError } from '@/services/apiClient'
 import type { LeaveBalance, LeaveEncashment, LeaveTypePolicy } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // Leave encashment (SRS 6.5): employees request to cash unused days of an
 // encashable leave type; HR approves; the amount is paid in the next payroll run.
@@ -74,6 +75,8 @@ const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-8
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Cash unused leave. Approved amounts are paid with the next payroll.</p>
         </div>
       </div>
+      <div class="self-start sm:self-auto flex items-center gap-2">
+      <RefreshButton compact :tags="['Leaves']" label="Refresh encashments" />
       <button
         v-if="hasEmployeeProfile && encashable.length" type="button"
         class="self-start sm:self-auto flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] cursor-pointer"
@@ -81,6 +84,7 @@ const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-8
       >
         <Plus class="w-4 h-4" /> Request encashment
       </button>
+      </div>
     </div>
     <p v-if="!encashable.length" class="mx-4 sm:mx-6 mt-4 text-xs text-slate-500">No leave type allows encashment yet. HR can turn it on in a leave policy.</p>
     <p v-if="message" class="mx-4 sm:mx-6 mt-4 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">{{ message }}</p>

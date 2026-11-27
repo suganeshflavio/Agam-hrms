@@ -8,6 +8,7 @@ import type { ApiError } from '@/services/apiClient'
 import type { RegularizationRequest } from '@/types/hrms'
 import { formatDay } from './time'
 import ListPagination from '@/components/common/ListPagination.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // Attendance regularization requests the user can see: their own, plus their
 // team's (managers) or everyone's (Super Admin / HR). Approve/Reject appears
@@ -75,7 +76,9 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
           </p>
         </div>
       </div>
-      <div class="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 self-start sm:self-auto shrink-0">
+      <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+      <RefreshButton compact :tags="['Regularizations', 'Attendance']" label="Refresh regularizations" />
+      <div class="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
         <button
           v-for="f in (['Pending', 'All'] as const)" :key="f"
           class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors"
@@ -84,6 +87,7 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
         >
           {{ f }}
         </button>
+      </div>
       </div>
     </div>
 

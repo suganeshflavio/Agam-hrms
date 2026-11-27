@@ -24,6 +24,7 @@ import {
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 import AppLogo from '@/components/common/AppLogo.vue'
 import ZohoAuthLogo from '@/components/common/ZohoAuthLogo.vue'
 import { useAppSelector, useAppDispatch } from '@/redux/vueAdapter'
@@ -270,6 +271,7 @@ const handleLogout = () => {
       </RouterLink>
       <div class="flex items-center gap-2">
         <ThemeToggle />
+        <RefreshButton compact label="Refresh this page" />
         <button
           @click="mobileMenuOpen = !mobileMenuOpen"
           class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -326,6 +328,7 @@ const handleLogout = () => {
         <div class="flex items-center gap-3">
           <ThemeToggle />
           <div class="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
+          <RefreshButton compact label="Refresh this page" />
           <NotificationBell />
         </div>
       </header>

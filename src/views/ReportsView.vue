@@ -8,6 +8,7 @@ import { usePermissions } from '@/composables/usePermissions'
 import { apiBlob, type ApiError } from '@/services/apiClient'
 import type { Department, ReportResult } from '@/types/hrms'
 import { REPORTS, type ReportDefinition } from '@/components/reports/reportCatalog'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // Reports (SRS 6.15): pick a report, set its period / department, view it and download CSV.
 const route = useRoute()
@@ -138,6 +139,8 @@ const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-70
               <h2 class="text-base font-bold text-slate-900 dark:text-white">{{ report?.title || selected.title }}</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ selected.description }}</p>
             </div>
+            <div class="self-start flex items-center gap-2">
+            <RefreshButton :tags="['Attendance', 'Leaves', 'Payroll', 'Employees', 'Projects']" label="Refresh" />
             <button
               type="button" :disabled="downloading || !report?.rows.length"
               class="self-start flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white disabled:opacity-50 cursor-pointer"
@@ -145,6 +148,7 @@ const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-70
             >
               <Download class="w-4 h-4" /> {{ downloading ? 'Preparing…' : 'Download CSV' }}
             </button>
+            </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <input v-if="selected.filter === 'month'" v-model="month" type="month" :class="input" aria-label="Month" />

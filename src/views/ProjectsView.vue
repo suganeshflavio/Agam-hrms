@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RefreshButton from '@/components/common/RefreshButton.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { CalendarRange, FolderKanban, Plus, Users } from '@lucide/vue'
@@ -39,13 +40,16 @@ const team = (p: Project) => [...(p.managerName ? [p.managerName] : []), ...p.me
         <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Projects</h1>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Teams, timelines and task boards</p>
       </div>
+      <div class="self-start sm:self-auto flex items-center gap-2">
+      <RefreshButton :tags="['Projects', 'Todos']" label="Refresh" />
       <button
         v-if="canCreate"
-        class="self-start sm:self-auto flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] shadow-md shadow-[#1989d9]/30 cursor-pointer"
+        class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] shadow-md shadow-[#1989d9]/30 cursor-pointer"
         @click="showForm = true"
       >
         <Plus class="w-4 h-4" /> New project
       </button>
+      </div>
     </div>
 
     <div class="scroll-row gap-2 max-w-full">
