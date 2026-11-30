@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import { ref, computed } from 'vue'
 import {
   Banknote,
@@ -16,6 +17,7 @@ import {
   Plus,
   Unlock,
   AlertTriangle,
+  BarChart3,
 } from '@lucide/vue'
 import AppLogo from '@/components/common/AppLogo.vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
@@ -133,7 +135,13 @@ const formatCurrency = (val: number) => formatMoney(val)
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <RouterLink
+          to="/reports?report=payroll_by_department"
+          class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-[#1989d9] text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs"
+        >
+          <BarChart3 class="w-4 h-4" /> Payroll reports
+        </RouterLink>
         <!-- Add Salary Breakdown (Payroll & Tax: Write) -->
         <button
           v-if="canEditPayroll"

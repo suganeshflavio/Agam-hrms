@@ -35,4 +35,24 @@ export const REPORTS: ReportDefinition[] = [
     permission: 'leaves', team: true,
     description: 'Approved leave days per department and leave type for a period.',
   },
+  {
+    name: 'payroll_by_department', title: 'Payroll by department', group: 'Payroll', filter: 'month',
+    permission: 'payroll',
+    description: 'Gross, deductions, net pay and employer cost for each department in a processed month.',
+  },
+  {
+    name: 'statutory_contributions', title: 'Statutory contributions', group: 'Payroll', filter: 'month',
+    permission: 'payroll',
+    description: 'PF, ESI, professional tax and TDS per employee for a processed month.',
+  },
+  {
+    name: 'bank_transfer', title: 'Bank transfer statement', group: 'Payroll', filter: 'month',
+    permission: 'payroll',
+    description: 'Net pay with full bank details for an approved month, ready for the salary transfer. Downloads are logged.',
+  },
+  {
+    name: 'salary_revisions', title: 'Salary revisions', group: 'Payroll', filter: 'range', department: true,
+    permission: 'payroll',
+    description: 'Salary changes that took effect in a period, with the amount and percentage change.',
+  },
 ]
