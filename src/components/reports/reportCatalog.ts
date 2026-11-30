@@ -65,4 +65,24 @@ export const REPORTS: ReportDefinition[] = [
     permission: 'payroll',
     description: 'Salary changes that took effect in a period, with the amount and percentage change.',
   },
+  {
+    name: 'headcount', title: 'Headcount', group: 'Employees', filter: 'none', department: true,
+    permission: 'employees', team: true,
+    description: 'Current employees by department and designation, with probation, notice and gender split.',
+  },
+  {
+    name: 'joiners_and_leavers', title: 'Joiners & leavers', group: 'Employees', filter: 'range', department: true,
+    permission: 'employees', team: true,
+    description: 'Who joined and who left the company in a period.',
+  },
+  {
+    name: 'celebrations', title: 'Birthdays & anniversaries', group: 'Employees', filter: 'month', department: true,
+    permission: 'employees', team: true,
+    description: 'Birthdays and work anniversaries falling in the month.',
+  },
+  {
+    name: 'document_expiry', title: 'Document expiry', group: 'Employees', filter: 'none',
+    permission: 'employees', team: true,
+    description: 'ID proofs, visas and other documents expiring in the next 60 days, or already expired.',
+  },
 ]
