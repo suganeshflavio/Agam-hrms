@@ -25,6 +25,7 @@ const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmploye
 const [deleteProject] = useApiMutation(hrmsApi.endpoints.deleteProject)
 const [addMember, { isLoading: addingMember }] = useApiMutation(hrmsApi.endpoints.addProjectMember)
 const [removeMember] = useApiMutation(hrmsApi.endpoints.removeProjectMember)
+const [updateMember] = useApiMutation(hrmsApi.endpoints.updateProjectMember)
 
 
 const message = ref('')
@@ -63,16 +64,29 @@ const removeProject = async () => {
 }
 
 // ---- Members
-const memberForm = ref({ employeeId: '', role: '' })
+const memberForm = ref({ employeeId: '', role: '', allocationPercent: 100, billable: true })
 const candidates = computed(() => {
   const taken = new Set([project.value?.managerId, ...(project.value?.members || []).map((m) => m.employeeId)])
   return (employees.value || []).filter((e) => e.isCurrent !== false && !taken.has(e.id))
 })
 const addNewMember = async () => {
   if (!project.value || !memberForm.value.employeeId) return
-  const { error: err } = await addMember({ projectId: project.value.id, employeeId: memberForm.value.employeeId, role: memberForm.value.role.trim() })
+  const f = memberForm.value
+  const { error: err } = await addMember({
+    projectId: project.value.id, employeeId: f.employeeId, role: f.role.trim(),
+    allocationPercent: Math.min(100, Math.max(1, Number(f.allocationPercent) || 100)), billable: f.billable,
+  })
   if (err) return flash((err as ApiError).data || 'Could not add the member')
-  memberForm.value = { employeeId: '', role: '' }
+  memberForm.value = { employeeId: '', role: '', allocationPercent: 100, billable: true }
+}
+// Allocation: share of the member's time (1–100%) and whether it is billable.
+const setAllocation = async (employeeId: string, changes: { allocationPercent?: number; billable?: boolean }) => {
+  if (!project.value) return
+  if (changes.allocationPercent !== undefined && !(changes.allocationPercent >= 1 && changes.allocationPercent <= 100)) {
+    return flash('Allocation must be between 1 and 100%')
+  }
+  const { error: err } = await updateMember({ projectId: project.value.id, employeeId, ...changes })
+  if (err) flash((err as ApiError).data || 'Could not update the allocation')
 }
 const dropMember = async (employeeId: string, name: string) => {
   if (!project.value || !confirm(`Remove ${name} from the project?`)) return
@@ -165,6 +179,23 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
                 <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ m.name }}</p>
                 <p class="text-[11px] text-slate-400 truncate">{{ m.role || m.designation || 'Member' }}</p>
               </div>
+              <div v-if="project.canManage" class="flex items-center gap-1 shrink-0">
+                <input
+                  type="number" min="1" max="100" :value="m.allocationPercent ?? 100" :aria-label="`${m.name} allocation %`"
+                  class="w-14 px-1.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] text-right"
+                  @change="setAllocation(m.employeeId, { allocationPercent: Number(($event.target as HTMLInputElement).value) })"
+                />
+                <span class="text-[10px] text-slate-400">%</span>
+                <button
+                  type="button" :title="m.billable === false ? 'Non-billable (click to make billable)' : 'Billable (click to make non-billable)'"
+                  class="px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer"
+                  :class="m.billable === false ? 'bg-slate-100 text-slate-500 dark:bg-slate-800' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'"
+                  @click="setAllocation(m.employeeId, { billable: m.billable === false })"
+                >
+                  {{ m.billable === false ? 'Non-bill' : 'Billable' }}
+                </button>
+              </div>
+              <span v-else class="text-[11px] font-semibold text-slate-500 shrink-0">{{ m.allocationPercent ?? 100 }}%</span>
               <button v-if="project.canManage" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove from project" @click="dropMember(m.employeeId, m.name)">
                 <UserMinus class="w-4 h-4" />
               </button>
@@ -179,6 +210,12 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
               <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.firstName }} {{ e.lastName }}</option>
             </select>
             <input v-model="memberForm.role" type="text" :class="inputCls" placeholder="Role on the project (optional)" aria-label="Role" />
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">Allocation
+                <input v-model.number="memberForm.allocationPercent" type="number" min="1" max="100" class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-right" aria-label="Allocation %" />%
+              </label>
+              <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><input v-model="memberForm.billable" type="checkbox" class="rounded" /> Billable</label>
+            </div>
             <button type="submit" :disabled="!memberForm.employeeId || addingMember" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] disabled:opacity-50 cursor-pointer">
               <UserPlus class="w-4 h-4" /> Add to project
             </button>

@@ -573,9 +573,15 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Projects', 'Todos'],
     }),
-    addProjectMember: builder.mutation<Project, { projectId: string; employeeId: string; role?: string }>({
+    addProjectMember: builder.mutation<Project, { projectId: string; employeeId: string; role?: string; allocationPercent?: number; billable?: boolean }>({
       async queryFn({ projectId, ...body }) {
         return runQuery(() => apiRequest(`/app/projects/${projectId}/members`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Projects'],
+    }),
+    updateProjectMember: builder.mutation<Project, { projectId: string; employeeId: string; allocationPercent?: number; billable?: boolean; role?: string }>({
+      async queryFn({ projectId, employeeId, ...body }) {
+        return runQuery(() => apiRequest(`/app/projects/${projectId}/members/${employeeId}`, { method: 'PATCH', body }))
       },
       invalidatesTags: ['Projects'],
     }),

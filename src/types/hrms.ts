@@ -663,6 +663,9 @@ export interface ProjectMember {
   name: string
   designation?: string
   role?: string
+  /** Share of the person's time on this project (1–100). */
+  allocationPercent?: number
+  billable?: boolean
 }
 
 export interface Project {

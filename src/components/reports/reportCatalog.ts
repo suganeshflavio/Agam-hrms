@@ -36,6 +36,16 @@ export const REPORTS: ReportDefinition[] = [
     description: 'Approved leave days per department and leave type for a period.',
   },
   {
+    name: 'resource_utilisation', title: 'Resource utilisation & bench', group: 'Projects', filter: 'none', department: true,
+    permission: 'projects', team: true,
+    description: 'Each employee\'s current allocation across active projects, billable share, availability and who is on the bench.',
+  },
+  {
+    name: 'allocation_history', title: 'Allocation history', group: 'Projects', filter: 'range',
+    permission: 'projects', team: true,
+    description: 'Who was allocated to which project, at what percentage, and for which dates.',
+  },
+  {
     name: 'payroll_by_department', title: 'Payroll by department', group: 'Payroll', filter: 'month',
     permission: 'payroll',
     description: 'Gross, deductions, net pay and employer cost for each department in a processed month.',
