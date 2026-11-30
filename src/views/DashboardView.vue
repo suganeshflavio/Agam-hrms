@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
@@ -22,6 +23,8 @@ import { usePunch } from '@/composables/usePunch'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
 import type { HRMSStats, LeaveRequest, AttendanceRecord, Employee } from '@/types/hrms'
+import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
 const { user: authUser, can, hasEmployeeProfile } = usePermissions()
@@ -200,6 +203,9 @@ const handleReject = async (id: string) => {
         </div>
       </div>
     </div>
+
+    <!-- Latest company announcements -->
+    <AnnouncementsPanel :limit="3" compact @view-all="router.push('/updates')" />
 
     <!-- Main Dashboard Panels: Daily Attendance Register & Leave Management Top 5 -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">

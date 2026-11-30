@@ -71,6 +71,7 @@ export const fixtures = {
 const defaults: Routes = {
   'GET /notifications': [],
   'GET /notifications/unread_count': { unread_count: 0 },
+  'GET /app/announcements': [],
   'GET /app/employees': fixtures.employees,
   'GET /app/departments': fixtures.departments,
   'GET /app/branches': fixtures.branches,

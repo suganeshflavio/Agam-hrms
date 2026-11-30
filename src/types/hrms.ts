@@ -827,3 +827,36 @@ export interface LetterTemplate {
   active: boolean
   updatedAt: string
 }
+
+// ==========================================
+// COMPANY UPDATES (ESS)
+// ==========================================
+export interface Announcement {
+  id: string
+  title: string
+  body: string
+  category: 'General' | 'HR' | 'Event' | 'Holiday' | 'Policy' | 'Urgent'
+  pinned: boolean
+  departmentIds: string[]
+  expiresOn?: string
+  postedBy: string
+  postedOn: string
+  canEdit: boolean
+}
+
+export interface CompanyPolicy {
+  id: string
+  title: string
+  category: string
+  summary?: string
+  versionLabel: string
+  effectiveFrom?: string
+  requiresAcknowledgement: boolean
+  active: boolean
+  hasFile: boolean
+  acknowledgedAt?: string
+  updatedOn: string
+  canEdit: boolean
+  acknowledgedCount?: number
+  staffCount?: number
+}

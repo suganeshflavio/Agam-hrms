@@ -38,6 +38,8 @@ import AppLogo from '@/components/common/AppLogo.vue'
 import ResignationPanel from '@/components/requests/ResignationPanel.vue'
 import RemoteWorkRequests from '@/components/requests/RemoteWorkRequests.vue'
 import PunchControl from '@/components/attendance/PunchControl.vue'
+import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+import PoliciesPanel from '@/components/updates/PoliciesPanel.vue'
 import { usePunch } from '@/composables/usePunch'
 
 const router = useRouter()
@@ -62,10 +64,10 @@ const { statusLabel: punchStatus } = usePunch()
 const [applyLeave, { isLoading: isApplyingLeave }] = useApiMutation(hrmsApi.endpoints.applyLeave)
 
 // Tab & Modal State
-type EssTab = 'overview' | 'leaves' | 'payslips' | 'attendance' | 'wfh' | 'resignation'
+type EssTab = 'overview' | 'leaves' | 'payslips' | 'attendance' | 'wfh' | 'resignation' | 'announcements' | 'policies'
 // ?tab=wfh (e.g. from the attendance calendar's quick actions) opens that tab.
 const route = useRoute()
-const ESS_TABS: EssTab[] = ['overview', 'leaves', 'payslips', 'attendance', 'wfh', 'resignation']
+const ESS_TABS: EssTab[] = ['overview', 'leaves', 'payslips', 'attendance', 'wfh', 'resignation', 'announcements', 'policies']
 const tabFromRoute = () => (ESS_TABS.includes(route.query.tab as EssTab) ? (route.query.tab as EssTab) : 'overview')
 const activeTab = ref<EssTab>(tabFromRoute())
 watch(() => route.query.tab, () => (activeTab.value = tabFromRoute()))
@@ -370,7 +372,22 @@ const formatCurrency = (val: number) => formatMoney(val)
         <DoorOpen class="w-4 h-4" />
         <span>Resignation</span>
       </button>
+      <button
+        v-for="t in ([{ id: 'announcements', label: 'Announcements' }, { id: 'policies', label: 'Policies' }] as const)" :key="t.id"
+        @click="activeTab = t.id"
+        :class="[
+          'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap',
+          activeTab === t.id
+            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
+            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+        ]"
+      >
+        <span>{{ t.label }}</span>
+      </button>
     </div>
+
+    <AnnouncementsPanel v-if="activeTab === 'announcements'" />
+    <PoliciesPanel v-if="activeTab === 'policies'" />
 
     <!-- TAB 1: OVERVIEW -->
     <div v-if="activeTab === 'overview'" class="grid grid-cols-1 md:grid-cols-3 gap-6">

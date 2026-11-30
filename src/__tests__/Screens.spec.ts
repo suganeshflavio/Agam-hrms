@@ -632,4 +632,22 @@ describe('Screens backed by the API', () => {
     expect(postBody(fetchMock, '/app/letter_templates')).toMatchObject({ name: 'Confirmation', title: 'Confirmation of Employment', kind: 'confirmation' })
     expect(postBody(fetchMock, '/app/letter_templates').body).toContain('{{employee_name}}')
   })
+  it('shows announcements and lets an employee acknowledge a policy', async () => {
+    const policy = { id: '4', title: 'Leave Policy', category: 'HR', versionLabel: '2.0', requiresAcknowledgement: true, active: true,
+      hasFile: true, updatedOn: '2026-11-20', canEdit: false }
+    const fetchMock = stubBackend({
+      'GET /app/announcements': [{ id: '1', title: 'Diwali celebration', body: 'Join us on Friday', category: 'Event', pinned: true,
+        departmentIds: [], postedBy: 'Hema HR', postedOn: '2026-11-20', canEdit: false }],
+      'GET /app/policies': [policy],
+      'POST /app/policies/4/acknowledge': { ...policy, acknowledgedAt: '2026-11-30T10:00:00Z' },
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/updates')
+    expect(wrapper.find('[data-announcement="1"]').text()).toContain('Diwali celebration')
+    expect(wrapper.text()).toContain('1 waiting for your acknowledgement')
+    await wrapper.findAll('button').find((b) => b.text() === 'I have read this')!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/policies/4/acknowledge') && (init as RequestInit).method === 'POST')).toBe(true)
+    expect(wrapper.text()).toContain('You acknowledged “Leave Policy”')
+  })
 })

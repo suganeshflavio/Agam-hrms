@@ -40,6 +40,8 @@ import type {
   LibraryDocument,
   DocumentHistory,
   LetterTemplate,
+  Announcement,
+  CompanyPolicy,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -69,6 +71,8 @@ export const API_TAGS = [
     'Exits',
     'Documents',
     'LetterTemplates',
+    'Announcements',
+    'Policies',
 ] as const
 export type ApiTag = (typeof API_TAGS)[number]
 
@@ -295,6 +299,51 @@ export const hrmsApi = createApi({
         return runQuery(() => apiRequest(`/app/reports/${name}`, { query: params }))
       },
       providesTags: ['Attendance', 'Leaves', 'Payroll', 'Employees', 'Projects'],
+    }),
+    getAnnouncements: builder.query<Announcement[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/announcements'))
+      },
+      providesTags: ['Announcements'],
+    }),
+    saveAnnouncement: builder.mutation<Announcement, Partial<Announcement> & { notify?: boolean }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(id ? `/app/announcements/${id}` : '/app/announcements', { method: id ? 'PATCH' : 'POST', body }))
+      },
+      invalidatesTags: ['Announcements'],
+    }),
+    deleteAnnouncement: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/announcements/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Announcements'],
+    }),
+    getPolicies: builder.query<CompanyPolicy[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/policies'))
+      },
+      providesTags: ['Policies'],
+    }),
+    savePolicy: builder.mutation<CompanyPolicy, { id?: string; fields: Record<string, string | boolean>; file?: File | null }>({
+      async queryFn({ id, fields, file }) {
+        const body = new FormData()
+        Object.entries(fields).forEach(([k, v]) => body.append(k, String(v)))
+        if (file) body.append('file', file)
+        return runQuery(() => apiRequest(id ? `/app/policies/${id}` : '/app/policies', { method: id ? 'PATCH' : 'POST', body }))
+      },
+      invalidatesTags: ['Policies'],
+    }),
+    deletePolicy: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/policies/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Policies'],
+    }),
+    acknowledgePolicy: builder.mutation<CompanyPolicy, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/policies/${id}/acknowledge`, { method: 'POST' }))
+      },
+      invalidatesTags: ['Policies'],
     }),
     getDocumentLibrary: builder.query<{ rows: LibraryDocument[]; total: number; page: number; perPage: number }, Record<string, string>>({
       async queryFn(query) {
