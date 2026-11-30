@@ -724,3 +724,73 @@ export interface ReportResult {
   rows: Record<string, string | number | null>[]
   totals?: Record<string, string | number | null>
 }
+
+// ==========================================
+// EXIT MANAGEMENT
+// ==========================================
+export interface SettlementLine { code: string; name: string; amount: number; manual?: boolean }
+
+export interface ExitSummary {
+  id: string
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  department: string
+  designation: string
+  submittedOn: string
+  lastWorkingDay: string
+  daysLeft: number
+  status: 'Serving notice' | 'Exited'
+  checklistDone: number
+  checklistTotal: number
+  interviewDone: boolean
+  settlementStatus?: 'Draft' | 'Approved' | 'Paid'
+}
+
+export interface ExitChecklistEntry {
+  id: string
+  title: string
+  category: 'Handover' | 'Assets' | 'Access' | 'Finance' | 'HR' | 'Other'
+  owner?: string
+  status: 'Pending' | 'Done' | 'Not applicable'
+  notes?: string
+  completedBy?: string
+  completedAt?: string
+  canUpdate: boolean
+}
+
+export interface ExitInterview {
+  primaryReason?: string
+  rating?: number
+  wouldRejoin?: boolean
+  wouldRecommend?: boolean
+  likedMost?: string
+  improve?: string
+  feedback?: string
+  conductedBy?: string
+  conductedOn?: string
+}
+
+export interface ExitDetail extends ExitSummary {
+  reason: string
+  requiredNoticeDays: number
+  noticeWaiverDays: number
+  noticeShortfallDays: number
+  buyoutAmount?: number
+  checklist: ExitChecklistEntry[]
+  interview?: ExitInterview
+  settlement?: {
+    status: 'Draft' | 'Approved' | 'Paid'
+    earnings: SettlementLine[]
+    deductions: SettlementLine[]
+    totalEarnings: number
+    totalDeductions: number
+    netAmount: number
+    basis: Record<string, string | number>
+    remarks?: string
+    approvedBy?: string
+    paidOn?: string
+  }
+  letters: (EmployeeDocument & { kind: 'Relieving' | 'Experience' })[]
+  canManage: boolean
+}

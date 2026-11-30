@@ -95,6 +95,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/exits',
+      name: 'exits',
+      component: () => import('@/views/ExitsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/probation',
       name: 'probation',
       component: () => import('@/views/ProbationView.vue'),

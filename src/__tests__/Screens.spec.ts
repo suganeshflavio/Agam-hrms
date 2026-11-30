@@ -573,4 +573,37 @@ describe('Screens backed by the API', () => {
     await settle()
     expect(calls()).toBeGreaterThan(before)
   })
+  it('lists exits and runs the full & final settlement from the detail', async () => {
+    const summary = {
+      id: '9', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-11-02', lastWorkingDay: '2026-11-20', daysLeft: 5, status: 'Serving notice',
+      checklistDone: 1, checklistTotal: 5, interviewDone: false,
+    }
+    const detail = {
+      ...summary, reason: 'Relocating', requiredNoticeDays: 30, noticeWaiverDays: 0, noticeShortfallDays: 12,
+      checklist: [{ id: '1', title: 'Knowledge transfer and work handover', category: 'Handover', owner: 'Reporting manager', status: 'Done', canUpdate: true }],
+      letters: [], canManage: true,
+    }
+    const settled = {
+      ...detail, settlementStatus: 'Draft',
+      settlement: {
+        status: 'Draft', earnings: [{ code: 'SALARY', name: 'Salary 01 Nov – 20 Nov 2026 (20 day(s))', amount: 66666.67 }],
+        deductions: [{ code: 'NOTICE_RECOVERY', name: 'Notice shortfall recovery (12 day(s))', amount: 40000 }],
+        totalEarnings: 66666.67, totalDeductions: 40000, netAmount: 26666.67, basis: {},
+      },
+    }
+    const fetchMock = stubBackend({ 'GET /app/exits': [summary], 'GET /app/exits/9': detail, 'POST /app/exits/9/settlement': settled })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/exits')
+    expect(wrapper.text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('5 day(s) left')
+
+    await wrapper.find('[data-exit="9"]').trigger('click')
+    await settle()
+    expect(wrapper.text()).toContain('Shortfall')
+    await wrapper.findAll('button').find((b) => b.text() === 'Calculate settlement')!.trigger('click')
+    await settle()
+    expect(postBody(fetchMock, '/app/exits/9/settlement')).toMatchObject({ extraEarnings: [], extraDeductions: [] })
+    expect(wrapper.text()).toContain('Settlement calculated')
+  })
 })

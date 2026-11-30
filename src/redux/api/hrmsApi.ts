@@ -34,6 +34,9 @@ import type {
   Payslip,
   HRMSDashboardStats,
   ReportResult,
+  ExitSummary,
+  ExitDetail,
+  ExitInterview,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -60,6 +63,7 @@ export const API_TAGS = [
     'Workflows',
     'Notifications',
     'Probation',
+    'Exits',
 ] as const
 export type ApiTag = (typeof API_TAGS)[number]
 
@@ -286,6 +290,60 @@ export const hrmsApi = createApi({
         return runQuery(() => apiRequest(`/app/reports/${name}`, { query: params }))
       },
       providesTags: ['Attendance', 'Leaves', 'Payroll', 'Employees', 'Projects'],
+    }),
+    getExits: builder.query<ExitSummary[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/exits'))
+      },
+      providesTags: ['Exits'],
+    }),
+    getExit: builder.query<ExitDetail, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/exits/${id}`))
+      },
+      providesTags: ['Exits'],
+    }),
+    updateExit: builder.mutation<ExitDetail, { id: string; noticeWaiverDays?: number; buyoutAmount?: number | null; lastWorkingDay?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Exits', 'Employees'],
+    }),
+    addExitChecklistItem: builder.mutation<ExitDetail, { id: string; title: string; category?: string; owner?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/checklist`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    updateExitChecklistItem: builder.mutation<ExitDetail, { id: string; itemId: string; status: 'Pending' | 'Done' | 'Not applicable'; notes?: string }>({
+      async queryFn({ id, itemId, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/checklist/${itemId}`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    saveExitInterview: builder.mutation<ExitDetail, { id: string } & ExitInterview>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/interview`, { method: 'PUT', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    calculateSettlement: builder.mutation<ExitDetail, { id: string; extraEarnings?: { name: string; amount: number }[]; extraDeductions?: { name: string; amount: number }[]; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/settlement`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    settlementAction: builder.mutation<ExitDetail, { id: string; action: 'approve' | 'pay'; paidOn?: string }>({
+      async queryFn({ id, action, paidOn }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/settlement/${action}`, { method: 'POST', body: paidOn ? { paidOn } : {} }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    issueExitLetter: builder.mutation<EmployeeDocument, { id: string; kind: 'relieving' | 'experience' }>({
+      async queryFn({ id, kind }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/letters`, { method: 'POST', body: { kind } }))
+      },
+      invalidatesTags: ['Exits', 'Employees'],
     }),
     getProbation: builder.query<ProbationRecord[], void>({
       async queryFn() {
