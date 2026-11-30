@@ -39,6 +39,8 @@ import { apiBlob, apiRequest, type ApiError } from '@/services/apiClient'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
 import EmployeeBackground from '@/components/employees/EmployeeBackground.vue'
 import EmployeeAvatar from '@/components/common/EmployeeAvatar.vue'
+import DocumentHistoryModal from '@/components/documents/DocumentHistoryModal.vue'
+import GenerateLetterModal from '@/components/documents/GenerateLetterModal.vue'
 import type { Employee, Department, Designation, Grade, EmployeeDocument, Payslip, CompanyInfo } from '@/types/hrms'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
@@ -110,6 +112,10 @@ const removePhoto = async () => {
   const { error } = await removeEmployeePhoto(employee.value.id)
   showFeedback(error ? (error as ApiError).data || 'Could not remove the photo' : 'Photo removed', error ? 'error' : 'success')
 }
+// Document history / new versions, and HR letters generated from templates.
+const historyDoc = ref<{ id: string; title: string } | null>(null)
+const showLetterModal = ref(false)
+const canGenerateLetters = computed(() => can('employees', 'edit') && user.value?.dataScope === 'all')
 const canManageAccounts = computed(() => can('admin', 'create'))
 const canEditEmployee = computed(() => can('employees', 'edit'))
 // Edit details: the onboarding wizard, pre-filled with this employee.
@@ -915,6 +921,15 @@ const probationLabel = computed(() => {
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Employee Document Vault</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Legal, contractual, and identity compliance files</p>
           </div>
+          <div class="flex flex-wrap items-center gap-2 self-start">
+          <button
+            v-if="canGenerateLetters" type="button"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            @click="showLetterModal = true"
+          >
+            <FileText class="w-4 h-4" />
+            <span>Generate Letter</span>
+          </button>
           <button
             v-if="canUploadDocuments"
           @click="isDocModalOpen = true"
@@ -923,6 +938,7 @@ const probationLabel = computed(() => {
             <Plus class="w-4 h-4" />
             <span>Upload New Document</span>
           </button>
+          </div>
         </div>
 
         <div v-if="!employee.documents || employee.documents.length === 0" class="p-12 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-700">
@@ -948,6 +964,7 @@ const probationLabel = computed(() => {
                   <span>{{ doc.fileSize }}</span>
                   <span>•</span>
                   <span>{{ doc.uploadDate }}</span>
+                  <span v-if="(doc.version || 1) > 1" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-bold">v{{ doc.version }}</span>
                 </div>
               </div>
             </div>
@@ -975,6 +992,14 @@ const probationLabel = computed(() => {
               >
                 <Eye class="w-3.5 h-3.5" />
                 {{ viewingDocId === doc.id ? 'Opening…' : 'View' }}
+              </button>
+
+              <button
+                type="button" title="History & new version"
+                class="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                @click="historyDoc = { id: doc.id, title: doc.title }"
+              >
+                History
               </button>
 
               <div v-if="doc.status === 'Pending' && canVerifyDocuments" class="flex items-center gap-1">
@@ -1204,6 +1229,11 @@ const probationLabel = computed(() => {
               <option value="Educational">Educational Degree / Transcript</option>
               <option value="Tax">Tax Document</option>
               <option value="Certification">Professional Certification</option>
+              <option value="NDA">NDA / Agreement</option>
+              <option value="Letter">HR Letter</option>
+              <option value="Payslip">Payslip / Salary Proof</option>
+              <option value="BGV Report">Background Verification Report</option>
+              <option value="Other">Other</option>
             </select>
           </div>
 
@@ -1239,6 +1269,14 @@ const probationLabel = computed(() => {
     <AddEmployeeWizard
       v-if="isEditOpen && employee" :employee="employee"
       @close="isEditOpen = false" @saved="showFeedback('Employee details updated')"
+    />
+    <DocumentHistoryModal
+      v-if="historyDoc && employee" :document-id="historyDoc.id" :title="historyDoc.title"
+      :can-upload="canUploadDocuments || isSelf" @close="historyDoc = null" @uploaded="(m) => { showFeedback(m); historyDoc = null }"
+    />
+    <GenerateLetterModal
+      v-if="showLetterModal && employee" :employee-id="employee.id" :employee-name="`${employee.firstName} ${employee.lastName}`"
+      @close="showLetterModal = false" @generated="(m) => showFeedback(m)"
     />
   </div>
 </template>

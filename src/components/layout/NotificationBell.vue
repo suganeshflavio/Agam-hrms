@@ -68,6 +68,7 @@ const destination = (n: AppNotification): string | null => {
     case 'PayrollRun': return '/payroll'
     case 'Project': return `/projects/${n.record_id}`
     case 'Todo': return '/todos'
+    case 'EmployeeDocument': return '/self-service'
     case 'AttendanceRecord': return '/attendance'
     case 'Employee': return n.category === 'probation' ? '/probation' : null
   }

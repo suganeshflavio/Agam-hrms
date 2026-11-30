@@ -606,4 +606,30 @@ describe('Screens backed by the API', () => {
     expect(postBody(fetchMock, '/app/exits/9/settlement')).toMatchObject({ extraEarnings: [], extraDeductions: [] })
     expect(wrapper.text()).toContain('Settlement calculated')
   })
+  it('searches the document library and saves a letter template', async () => {
+    const row = {
+      id: '31', title: 'Passport', category: 'ID Proof', uploadDate: '2026-11-20', fileSize: '120 KB', status: 'Verified', version: 2,
+      employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', uploadedBy: 'Hema HR',
+    }
+    const fetchMock = stubBackend({
+      'GET /app/documents': { rows: [row], total: 1, page: 1, perPage: 50 },
+      'GET /app/letter_templates': { templates: [], placeholders: [{ key: '{{employee_name}}', label: 'Full name' }] },
+      'POST /app/letter_templates': { id: '1', name: 'Confirmation', kind: 'confirmation', title: 'Confirmation', body: 'x', active: true, updatedAt: '' },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/documents')
+    expect(wrapper.find('[data-doc="31"]').text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('v2')
+
+    await wrapper.findAll('button').find((b) => b.text().includes('Letter Templates'))!.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text().includes('New template'))!.trigger('click')
+    const dialog = wrapper.find('form[aria-label="Letter template"]')
+    await dialog.findAll('input')[0]!.setValue('Confirmation')
+    await dialog.findAll('input')[1]!.setValue('Confirmation of Employment')
+    await dialog.findAll('button').find((b) => b.text() === 'Full name')!.trigger('click')
+    await dialog.trigger('submit')
+    await settle()
+    expect(postBody(fetchMock, '/app/letter_templates')).toMatchObject({ name: 'Confirmation', title: 'Confirmation of Employment', kind: 'confirmation' })
+    expect(postBody(fetchMock, '/app/letter_templates').body).toContain('{{employee_name}}')
+  })
 })

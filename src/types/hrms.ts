@@ -86,8 +86,10 @@ export interface ApprovalWorkflow {
 export interface EmployeeDocument {
   id: string
   title: string
-  category: 'ID Proof' | 'Educational' | 'Contract' | 'Tax' | 'Certification'
+  category: 'ID Proof' | 'Educational' | 'Contract' | 'Tax' | 'Certification' | 'Letter' | 'NDA' | 'Payslip' | 'BGV Report' | 'Policy' | 'Other' | string
   uploadDate: string
+  /** 1 for the first upload; each replacement adds one. */
+  version?: number
   fileSize: string
   status: 'Verified' | 'Pending' | 'Rejected'
   /** False for metadata-only records with no uploaded file. */
@@ -793,4 +795,32 @@ export interface ExitDetail extends ExitSummary {
   }
   letters: (EmployeeDocument & { kind: 'Relieving' | 'Experience' })[]
   canManage: boolean
+}
+
+// ==========================================
+// DOCUMENT LIBRARY & LETTERS
+// ==========================================
+export interface LibraryDocument extends EmployeeDocument {
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  department: string
+  uploadedBy?: string
+  expiryDate?: string
+  documentNumber?: string
+}
+
+export interface DocumentHistory {
+  versions: (EmployeeDocument & { uploadedBy?: string; current: boolean })[]
+  events: { id: string; event: string; by: string; version?: number; at: string; remarks?: string }[]
+}
+
+export interface LetterTemplate {
+  id: string
+  name: string
+  kind: 'offer' | 'appointment' | 'confirmation' | 'experience' | 'relieving' | 'warning' | 'other'
+  title: string
+  body: string
+  active: boolean
+  updatedAt: string
 }

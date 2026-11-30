@@ -37,6 +37,9 @@ import type {
   ExitSummary,
   ExitDetail,
   ExitInterview,
+  LibraryDocument,
+  DocumentHistory,
+  LetterTemplate,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -64,6 +67,8 @@ export const API_TAGS = [
     'Notifications',
     'Probation',
     'Exits',
+    'Documents',
+    'LetterTemplates',
 ] as const
 export type ApiTag = (typeof API_TAGS)[number]
 
@@ -290,6 +295,50 @@ export const hrmsApi = createApi({
         return runQuery(() => apiRequest(`/app/reports/${name}`, { query: params }))
       },
       providesTags: ['Attendance', 'Leaves', 'Payroll', 'Employees', 'Projects'],
+    }),
+    getDocumentLibrary: builder.query<{ rows: LibraryDocument[]; total: number; page: number; perPage: number }, Record<string, string>>({
+      async queryFn(query) {
+        return runQuery(() => apiRequest('/app/documents', { query }))
+      },
+      providesTags: ['Documents', 'Employees'],
+    }),
+    getDocumentHistory: builder.query<DocumentHistory, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/documents/${id}/history`))
+      },
+      providesTags: ['Documents'],
+    }),
+    uploadDocumentVersion: builder.mutation<EmployeeDocument, { id: string; file: File }>({
+      async queryFn({ id, file }) {
+        const body = new FormData()
+        body.append('file', file)
+        return runQuery(() => apiRequest(`/app/documents/${id}/versions`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Documents', 'Employees'],
+    }),
+    getLetterTemplates: builder.query<{ templates: LetterTemplate[]; placeholders: { key: string; label: string }[] }, void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/letter_templates'))
+      },
+      providesTags: ['LetterTemplates'],
+    }),
+    saveLetterTemplate: builder.mutation<LetterTemplate, Partial<LetterTemplate>>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(id ? `/app/letter_templates/${id}` : '/app/letter_templates', { method: id ? 'PATCH' : 'POST', body }))
+      },
+      invalidatesTags: ['LetterTemplates'],
+    }),
+    deleteLetterTemplate: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/letter_templates/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['LetterTemplates'],
+    }),
+    generateLetter: builder.mutation<EmployeeDocument & { body?: string }, { employeeId: string; templateId: string; preview?: boolean }>({
+      async queryFn({ employeeId, ...body }) {
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/letters`, { method: 'POST', body }))
+      },
+      invalidatesTags: (_r, _e, arg) => (arg.preview ? [] : ['Documents', 'Employees']),
     }),
     getExits: builder.query<ExitSummary[], void>({
       async queryFn() {
