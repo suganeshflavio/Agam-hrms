@@ -4,10 +4,12 @@ import { CheckCircle2, Home, Inbox, Plus, X, XCircle } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import type { ApiError } from '@/services/apiClient'
 import type { RemoteWorkRequest } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
 import ListPagination from '@/components/common/ListPagination.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 // Work-from-home applications: applied for a date range like leave and approved
 // through the company's WFH approval workflow. Approved days show as "WFH" in
@@ -90,12 +92,29 @@ const submitForm = async () => {
 
 // ---- approve / reject / cancel
 const busyId = ref('')
-const act = async (r: RemoteWorkRequest, status: 'Approved' | 'Rejected') => {
-  busyId.value = r.id
-  message.value = ''
-  const { error: err } = await decide({ id: r.id, status })
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not update the application' : `Application ${status.toLowerCase()}`
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+const act = (r: RemoteWorkRequest, status: 'Approved' | 'Rejected') => {
+  const target = r.employeeId === myId.value ? 'your request' : r.employeeName
+  const isApprove = status === 'Approved'
+  ask({
+    title: isApprove ? 'Approve WFH request?' : 'Reject WFH request?',
+    message: `${isApprove ? 'Approve' : 'Reject'} work-from-home request for ${target} (${range(r)})?`,
+    confirmLabel: isApprove ? 'Approve' : 'Reject',
+    loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
+    tone: isApprove ? 'success' : 'danger',
+    fallbackError: 'Could not update the application',
+    onConfirm: async () => {
+      busyId.value = r.id
+      message.value = ''
+      try {
+        const res = await decide({ id: r.id, status })
+        if (!res.error) message.value = `Application ${status.toLowerCase()}`
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 const withdraw = async (r: RemoteWorkRequest) => {
   busyId.value = r.id
@@ -244,5 +263,7 @@ const inputCls =
         </div>
       </form>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

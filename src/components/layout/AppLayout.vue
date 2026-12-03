@@ -71,17 +71,19 @@ const navSections = computed(() => {
         { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
         { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
         { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck, selfService: true },
-      ].filter((item) => (item.selfService && hasEmployeeProfile) || (item.permission ? can(item.permission) : false)),
-    },
-    {
-      title: 'Work',
-      items: [
-        // Employees: one "My Tasks" screen (todos + their project tasks). Roles with
-        // Projects & Tasks access also get the Projects page to manage projects.
         { name: 'My Tasks', path: '/todos', icon: ListTodo, selfService: true },
         { name: 'Projects', path: '/projects', icon: FolderKanban, permission: 'projects' },
       ].filter((item) => (item.selfService && hasEmployeeProfile) || (item.permission ? can(item.permission) : false)),
     },
+    // {
+    //   title: 'Work',
+    //   items: [
+    //     // Employees: one "My Tasks" screen (todos + their project tasks). Roles with
+    //     // Projects & Tasks access also get the Projects page to manage projects.
+    //     { name: 'My Tasks', path: '/todos', icon: ListTodo, selfService: true },
+    //     { name: 'Projects', path: '/projects', icon: FolderKanban, permission: 'projects' },
+    //   ].filter((item) => (item.selfService && hasEmployeeProfile) || (item.permission ? can(item.permission) : false)),
+    // },
   ]
 
   return sections.filter((section) => section.items.length > 0)

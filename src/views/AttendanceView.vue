@@ -27,8 +27,10 @@ import AttendanceCalendar from '@/components/attendance/AttendanceCalendar.vue'
 import RegularizationRequests from '@/components/attendance/RegularizationRequests.vue'
 import RemoteWorkRequests from '@/components/requests/RemoteWorkRequests.vue'
 import PunchControl from '@/components/attendance/PunchControl.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { usePunch } from '@/composables/usePunch'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 const currentUser = useAppSelector((state) => state.auth.user)
 // Logins without an employee profile cannot punch attendance.
@@ -146,11 +148,22 @@ const handleSaveShift = async () => {
   isShiftModalOpen.value = false
 }
 
-const handleDeleteShift = async (s: Shift) => {
-  if (confirm(`Are you sure you want to delete shift template "${s.name}"?`)) {
-    await deleteShift(s.id)
-    showNotification(`Shift template "${s.name}" deleted.`)
-  }
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const handleDeleteShift = (s: Shift) => {
+  ask({
+    title: 'Delete shift template?',
+    message: `Are you sure you want to delete shift template "${s.name}"?`,
+    confirmLabel: 'Delete shift',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the shift template',
+    onConfirm: async () => {
+      const res = await deleteShift(s.id)
+      if (!res.error) showNotification(`Shift template "${s.name}" deleted.`)
+      return res
+    },
+  })
 }
 
 // Regularization requests: own, plus team (managers) / everyone (Super Admin, HR).
@@ -668,5 +681,7 @@ const myShift = computed(() => {
         </form>
       </div>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

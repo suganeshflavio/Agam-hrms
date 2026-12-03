@@ -25,6 +25,8 @@ import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Empl
 import type { ApiError } from '@/services/apiClient'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { refreshSession } from '@/services/sessionSync'
 
 const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments'>('company')
@@ -129,11 +131,22 @@ const toggleWorkflowStatus = async (wf: ApprovalWorkflow) => {
   if (error) return showAdminError(error)
   showRoleFeedback(`${wf.workflowName} is now ${status === 'Active' ? 'active' : 'a draft'}`)
 }
-const removeWorkflow = async (wf: ApprovalWorkflow) => {
-  if (!confirm(`Delete the "${wf.workflowName}" workflow? Requests will use the default approval route.`)) return
-  const { error } = await deleteWorkflow(wf.id)
-  if (error) return showAdminError(error)
-  showRoleFeedback(`Workflow "${wf.workflowName}" deleted`)
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const removeWorkflow = (wf: ApprovalWorkflow) => {
+  ask({
+    title: 'Delete workflow?',
+    message: `Delete the "${wf.workflowName}" workflow? Requests will use the default approval route.`,
+    confirmLabel: 'Delete workflow',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the workflow',
+    onConfirm: async () => {
+      const res = await deleteWorkflow(wf.id)
+      if (!res.error) showRoleFeedback(`Workflow "${wf.workflowName}" deleted`)
+      return res
+    },
+  })
 }
 
 // ---- Salary grades (create / edit / delete)
@@ -160,11 +173,20 @@ const saveGrade = async () => {
   isGradeModalOpen.value = false
   showRoleFeedback(`Salary grade "${body.name}" saved`)
 }
-const removeGrade = async (grade: Grade) => {
-  if (!confirm(`Delete salary grade "${grade.name}"?`)) return
-  const { error } = await deleteGrade(grade.id)
-  if (error) return showAdminError(error)
-  showRoleFeedback(`Salary grade "${grade.name}" deleted`)
+const removeGrade = (grade: Grade) => {
+  ask({
+    title: 'Delete salary grade?',
+    message: `Delete salary grade "${grade.name}"?`,
+    confirmLabel: 'Delete grade',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the salary grade',
+    onConfirm: async () => {
+      const res = await deleteGrade(grade.id)
+      if (!res.error) showRoleFeedback(`Salary grade "${grade.name}" deleted`)
+      return res
+    },
+  })
 }
 
 // ---- Departments (create / edit / delete)
@@ -190,11 +212,20 @@ const saveDepartment = async () => {
   isDeptModalOpen.value = false
   showRoleFeedback(`Department "${body.name}" saved`)
 }
-const removeDepartment = async (dept: Department) => {
-  if (!confirm(`Delete department "${dept.name}"?`)) return
-  const { error } = await deleteDepartment(dept.id)
-  if (error) return showAdminError(error)
-  showRoleFeedback(`Department "${dept.name}" deleted`)
+const removeDepartment = (dept: Department) => {
+  ask({
+    title: 'Delete department?',
+    message: `Delete department "${dept.name}"?`,
+    confirmLabel: 'Delete department',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the department',
+    onConfirm: async () => {
+      const res = await deleteDepartment(dept.id)
+      if (!res.error) showRoleFeedback(`Department "${dept.name}" deleted`)
+      return res
+    },
+  })
 }
 
 // Branch modal state
@@ -281,11 +312,20 @@ const handleSaveLevel = async () => {
   isLevelModalOpen.value = false
 }
 
-const handleDeleteLevel = async (wf: ApprovalWorkflow, levelNumber: number) => {
-  if (confirm(`Are you sure you want to remove Level ${levelNumber} from ${wf.workflowName}?`)) {
-    await deleteWorkflowLevel({ workflowId: wf.id, levelNumber })
-    showRoleFeedback(`Level ${levelNumber} removed from ${wf.workflowName}.`)
-  }
+const handleDeleteLevel = (wf: ApprovalWorkflow, levelNumber: number) => {
+  ask({
+    title: 'Remove approval level?',
+    message: `Are you sure you want to remove Level ${levelNumber} from ${wf.workflowName}?`,
+    confirmLabel: 'Remove level',
+    loadingLabel: 'Removing…',
+    tone: 'danger',
+    fallbackError: 'Could not remove the approval level',
+    onConfirm: async () => {
+      const res = await deleteWorkflowLevel({ workflowId: wf.id, levelNumber })
+      if (!res.error) showRoleFeedback(`Level ${levelNumber} removed from ${wf.workflowName}.`)
+      return res
+    },
+  })
 }
 
 const showRoleFeedback = (msg: string) => {
@@ -1180,5 +1220,7 @@ const handleCreateRole = async () => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

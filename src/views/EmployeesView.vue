@@ -22,11 +22,13 @@ import {
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
-import { apiRequest, type ApiError } from '@/services/apiClient'
+import { apiRequest } from '@/services/apiClient'
 import type { Employee, Department, Branch } from '@/types/hrms'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 const router = useRouter()
 const { formatMoney } = useMoney()
@@ -100,28 +102,33 @@ const filteredEmployees = computed(() => {
 // Password reset needs user-management rights (HR Administration -> Write)
 const canManageAccounts = computed(() => can('admin', 'create'))
 const resetResult = ref<{ name: string; email: string; password: string; emailSent: boolean } | null>(null)
-const resetError = ref('')
 const resettingId = ref<string | null>(null)
 const copied = ref(false)
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
 
-const handleResetPassword = async (emp: Employee) => {
+const handleResetPassword = (emp: Employee) => {
   const name = `${emp.firstName} ${emp.lastName}`
-  if (!confirm(`Reset the password for ${name}?\n\nA new temporary password will be emailed to them and shown to you once. Their current password stops working immediately.`)) return
-  resetError.value = ''
-  resettingId.value = emp.id
-  try {
-    const res = await apiRequest<{ email: string; emailSent: boolean; temporaryPassword: string }>(
-      `/app/employees/${emp.id}/account/resend`,
-      { method: 'POST' },
-    )
-    copied.value = false
-    resetResult.value = { name, email: res.email, password: res.temporaryPassword, emailSent: res.emailSent }
-  } catch (err) {
-    resetError.value = (err as ApiError).data || 'Password could not be reset'
-    setTimeout(() => (resetError.value = ''), 5000)
-  } finally {
-    resettingId.value = null
-  }
+  ask({
+    title: 'Reset password?',
+    message: `Reset the password for ${name}? A new temporary password will be emailed to them and shown to you once. Their current password stops working immediately.`,
+    confirmLabel: 'Reset password',
+    loadingLabel: 'Resetting…',
+    tone: 'primary',
+    fallbackError: 'Password could not be reset',
+    onConfirm: async () => {
+      resettingId.value = emp.id
+      try {
+        const res = await apiRequest<{ email: string; emailSent: boolean; temporaryPassword: string }>(
+          `/app/employees/${emp.id}/account/resend`,
+          { method: 'POST' },
+        )
+        copied.value = false
+        resetResult.value = { name, email: res.email, password: res.temporaryPassword, emailSent: res.emailSent }
+      } finally {
+        resettingId.value = null
+      }
+    },
+  })
 }
 
 const copyPassword = async () => {
@@ -134,10 +141,16 @@ const copyPassword = async () => {
   }
 }
 
-const handleDelete = async (id: string, name: string) => {
-  if (confirm(`Are you sure you want to delete ${name}?`)) {
-    await deleteEmployee(id)
-  }
+const handleDelete = (id: string, name: string) => {
+  ask({
+    title: 'Remove employee?',
+    message: `Are you sure you want to delete ${name}?`,
+    confirmLabel: 'Delete employee',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the employee',
+    onConfirm: () => deleteEmployee(id),
+  })
 }
 
 const exportToCsv = () => {
@@ -403,11 +416,6 @@ const exportToCsv = () => {
       </div>
     </div>
 
-    <!-- Password reset error -->
-    <div v-if="resetError" class="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl bg-rose-600 text-white text-sm shadow-lg" role="alert">
-      {{ resetError }}
-    </div>
-
     <!-- Password reset result: the temporary password is shown once -->
     <div v-if="resetResult" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
@@ -445,5 +453,6 @@ const exportToCsv = () => {
       v-if="editingEmployee" :employee="editingEmployee"
       @close="editingEmployee = null" @saved="onEmployeeSaved"
     />
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

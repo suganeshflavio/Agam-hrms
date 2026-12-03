@@ -25,7 +25,9 @@ import type { LeaveRequest, Employee, LeaveTypePolicy, Holiday, LeaveBalance, Gr
 import FormInput from '@/components/forms/FormInput.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 import FormTextarea from '@/components/forms/FormTextarea.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 const currentUser = useAppSelector((state) => state.auth.user)
 // Access from Roles & Permissions: Leave Management row. Approve/Reject
@@ -184,17 +186,27 @@ const filteredLeaves = computed(() => {
   return scopedLeaves.value.filter((l) => l.status === activeFilter.value)
 })
 
-const handleStatusChange = async (id: string, status: 'Approved' | 'Rejected') => {
-  if (!(leaves.value || []).find((l) => l.id === id)?.canAct) {
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const handleStatusChange = (leave: LeaveRequest, status: 'Approved' | 'Rejected') => {
+  if (!leave.canAct) {
     showNotification('You are not an approver for this leave request.')
     return
   }
-  const { error } = await updateLeaveStatus({ id, status })
-  if (error) {
-    showNotification(error?.data || 'The leave request could not be updated')
-    return
-  }
-  showNotification(`Leave request marked as ${status}`)
+  const isApprove = status === 'Approved'
+  ask({
+    title: isApprove ? 'Approve leave request?' : 'Reject leave request?',
+    message: `${isApprove ? 'Approve' : 'Reject'} ${leave.leaveType} leave for ${leave.employeeName}?`,
+    confirmLabel: isApprove ? 'Approve' : 'Reject',
+    loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
+    tone: isApprove ? 'success' : 'danger',
+    fallbackError: 'The leave request could not be updated',
+    onConfirm: async () => {
+      const res = await updateLeaveStatus({ id: leave.id, status })
+      if (!res.error) showNotification(`Leave request marked as ${status}`)
+      return res
+    },
+  })
 }
 
 // Summary Metrics
@@ -292,12 +304,21 @@ const handleSavePolicy = async () => {
   isPolicyModalOpen.value = false
 }
 
-const handleDeletePolicy = async (p: LeaveTypePolicy) => {
+const handleDeletePolicy = (p: LeaveTypePolicy) => {
   if (!canDeleteLeaveSetup.value) return
-  if (confirm(`Are you sure you want to delete leave policy "${p.name}"?`)) {
-    await deleteLeavePolicy(p.id)
-    showNotification(`Leave policy "${p.name}" deleted.`)
-  }
+  ask({
+    title: 'Delete leave policy?',
+    message: `Are you sure you want to delete leave policy "${p.name}"?`,
+    confirmLabel: 'Delete policy',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete leave policy',
+    onConfirm: async () => {
+      const res = await deleteLeavePolicy(p.id)
+      if (!res.error) showNotification(`Leave policy "${p.name}" deleted.`)
+      return res
+    },
+  })
 }
 
 // ==========================================
@@ -367,12 +388,21 @@ const handleSaveHoliday = async () => {
   isHolidayModalOpen.value = false
 }
 
-const handleDeleteHoliday = async (h: Holiday) => {
+const handleDeleteHoliday = (h: Holiday) => {
   if (!canDeleteLeaveSetup.value) return
-  if (confirm(`Are you sure you want to delete holiday "${h.name}"?`)) {
-    await deleteHoliday(h.id)
-    showNotification(`Holiday "${h.name}" removed from calendar.`)
-  }
+  ask({
+    title: 'Delete holiday?',
+    message: `Are you sure you want to delete holiday "${h.name}"?`,
+    confirmLabel: 'Delete holiday',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete holiday',
+    onConfirm: async () => {
+      const res = await deleteHoliday(h.id)
+      if (!res.error) showNotification(`Holiday "${h.name}" removed from calendar.`)
+      return res
+    },
+  })
 }
 </script>
 
@@ -572,14 +602,14 @@ const handleDeleteHoliday = async (h: Holiday) => {
                 <td class="py-4 px-6 text-right">
                   <div v-if="leave.status === 'Pending' && leave.canAct" class="flex items-center justify-end gap-1.5">
                     <button
-                      @click="handleStatusChange(leave.id, 'Approved')"
+                      @click="handleStatusChange(leave, 'Approved')"
                       title="Approve Leave"
                       class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 hover:bg-emerald-100 transition-colors cursor-pointer"
                     >
                       <Check class="w-4 h-4" />
                     </button>
                     <button
-                      @click="handleStatusChange(leave.id, 'Rejected')"
+                      @click="handleStatusChange(leave, 'Rejected')"
                       title="Reject Leave"
                       class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
                     >
@@ -1060,5 +1090,7 @@ const handleDeleteHoliday = async (h: Holiday) => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

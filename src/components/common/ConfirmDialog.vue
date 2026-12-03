@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from 'vue'
-import { AlertTriangle, X } from '@lucide/vue'
+import { AlertTriangle, CheckCircle2, X } from '@lucide/vue'
 
 // In-app confirmation modal replacing native window.confirm() prompts.
 const props = withDefaults(
@@ -10,7 +10,7 @@ const props = withDefaults(
     message: string
     confirmLabel?: string
     cancelLabel?: string
-    tone?: 'danger' | 'primary'
+    tone?: 'danger' | 'primary' | 'success'
     loading?: boolean
     error?: string
   }>(),
@@ -71,12 +71,15 @@ onUnmounted(() => {
           <div
             class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
             :class="
-              tone === 'danger'
+              tone === 'success'
+                ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                : tone === 'danger'
                 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'
                 : 'bg-sky-50 text-[#1989d9] dark:bg-sky-950/60 dark:text-[#38a5e4]'
             "
           >
-            <AlertTriangle class="w-5 h-5" />
+            <CheckCircle2 v-if="tone === 'success'" class="w-5 h-5" />
+            <AlertTriangle v-else class="w-5 h-5" />
           </div>
           <div class="min-w-0">
             <h3 id="confirm-dialog-title" class="text-base font-bold text-slate-900 dark:text-white">
@@ -117,7 +120,9 @@ onUnmounted(() => {
           :disabled="loading"
           class="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50 cursor-pointer transition-colors"
           :class="
-            tone === 'danger'
+            tone === 'success'
+              ? 'bg-emerald-600 hover:bg-emerald-700'
+              : tone === 'danger'
               ? 'bg-rose-600 hover:bg-rose-700'
               : 'bg-[#1989d9] hover:bg-[#1478c0]'
           "

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import App from '../App.vue'
+import MasterDataView from '../views/MasterDataView.vue'
 import router from '../router'
 import { makeUser, signIn, signOut, stubBackend } from './support/backend'
 
@@ -703,5 +704,233 @@ describe('Screens backed by the API', () => {
     wrapper = await mountAt('/leaves')
     expect(wrapper.text()).not.toContain('Add Leave Policy')
     expect(wrapper.text()).not.toContain('Add Holiday')
+  })
+
+  it('requires in-UI confirmation before approve or reject actions across the app', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    try {
+      const fetchMock = stubBackend({
+        'GET /app/leave_requests': [
+          {
+            id: '41', employeeId: '12', employeeName: 'Ravi Kumar', department: 'Finance',
+            leaveType: 'Casual', startDate: '2026-12-10', endDate: '2026-12-10', daysCount: 1,
+            reason: 'Personal', status: 'Pending', appliedOn: '2026-12-01', canAct: true,
+          },
+        ],
+        'PATCH /app/leave_requests/41': { id: '41', status: 'Approved' },
+        'GET /app/remote_work': [
+          {
+            id: '51', employeeId: '12', employeeName: 'Ravi Kumar', fromDate: '2026-12-12', toDate: '2026-12-12',
+            days: 1, reason: 'Home setup', status: 'Pending', appliedOn: '2026-12-01', canAct: true,
+          },
+        ],
+        'PATCH /app/remote_work/51': { id: '51', status: 'Rejected' },
+        'GET /app/regularizations': [
+          {
+            id: '61', employeeId: '12', employeeName: 'Ravi Kumar', date: '2026-12-02',
+            actualCheckIn: '', actualCheckOut: '', correctedCheckIn: '09:00 AM', correctedCheckOut: '06:00 PM',
+            reason: 'Missed punch', status: 'Pending', canAct: true,
+          },
+        ],
+        'PATCH /app/regularizations/61': { id: '61', status: 'Approved' },
+        'GET /app/resignations': [
+          {
+            id: '71', employeeId: '12', employeeName: 'Ravi Kumar', employeeCode: 'TEST-0012', department: 'Finance',
+            designation: 'Analyst', submittedOn: '2026-12-01', proposedLastDay: '2026-12-31', noticeDays: 30,
+            reason: 'New role', status: 'Pending', canAct: true,
+          },
+        ],
+        'PATCH /app/resignations/71': { id: '71', status: 'Approved' },
+        'GET /app/employees': [
+          {
+            id: '11', employeeCode: 'TEST-0011', firstName: 'Asha', lastName: 'Rao', email: 'asha@example.test', phone: '9000000011',
+            department: 'Engineering', designation: 'Engineer', grade: 'L1', branch: 'Head Office', employmentType: 'Full-time',
+            status: 'Active', joiningDate: '2025-01-06', salary: 600000, hasLogin: true,
+            documents: [{ id: '81', title: 'Offer Letter', category: 'Contract', uploadDate: '2025-01-01', fileSize: '120 KB', status: 'Pending', hasFile: false }],
+            history: [],
+          },
+        ],
+        'PATCH /app/employees/11/documents/81': { id: '81', title: 'Offer Letter', status: 'Rejected' },
+      })
+      const hasPatch = (path: string) =>
+        fetchMock.mock.calls.some(([url, init]) => String(url).includes(path) && (init as RequestInit)?.method === 'PATCH')
+
+      signIn(makeUser('Super Admin'))
+      wrapper = await mountAt('/')
+
+      // 1. Dashboard Approve leave: Cancel aborts, Confirm calls PATCH
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Approve Casual leave for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Cancel')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/leave_requests/41')).toBe(false)
+
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/leave_requests/41')).toBe(true)
+
+      // 2. Leave Management Reject leave
+      await router.push('/leaves')
+      await settle()
+      await wrapper.find('button[title="Reject Leave"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject Casual leave for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Cancel')!.trigger('click')
+      await settle()
+
+      // 3. Attendance Requests & Approvals (WFH Reject + Regularization Approve)
+      await router.push('/attendance?tab=approvals')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject work-from-home request for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/remote_work/51')).toBe(true)
+
+      await wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Regularizations'))!.trigger('click')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Approve attendance regularization for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/regularizations/61')).toBe(true)
+
+      // 4. Self-Service Resignation Approve
+      await router.push('/self-service?tab=resignation')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Approve resignation for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/resignations/71')).toBe(true)
+
+      // 5. Employee Profile Document Reject
+      await router.push('/employees/11')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Documents'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Reject Document"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject "Offer Letter"')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/employees/11/documents/81')).toBe(true)
+
+      expect(confirmSpy).not.toHaveBeenCalled()
+    } finally {
+      confirmSpy.mockRestore()
+    }
+  })
+
+  it('requires in-UI confirmation for delete actions across admin, attendance, employees, leaves, and master data', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    try {
+      const fetchMock = stubBackend({
+        'GET /app/workflows': [
+          { id: 'w1', workflowName: 'Default Leave', module: 'Leave', status: 'Active', levels: [{ level: 1, approverRole: 'HR Manager', description: 'HR' }] },
+        ],
+        'GET /app/grades': [{ id: 'g1', name: 'L1', level: 1, minSalary: 100000, maxSalary: 200000, benefits: [] }],
+        'GET /app/shifts': [{ id: 's1', name: 'Day Shift', startTime: '09:00', endTime: '18:00', graceMinutes: 10, activeDays: ['Mon'] }],
+        'GET /app/leave_policies': [{ id: 'p1', name: 'Casual', totalAllowedPerYear: 12, accrualFrequency: 'Yearly', carryForwardAllowed: false, maxCarryForwardDays: 0, paid: true }],
+        'GET /app/holidays': [{ id: 'h1', name: 'New Year', date: '2026-01-01', type: 'National' }],
+        'GET /app/master_data': [{ id: 'm1', category: 'employment_type', code: 'FT', name: 'Full Time', isActive: true, sortOrder: 1 }],
+        'DELETE /app/workflows/w1': true,
+        'DELETE /app/grades/g1': true,
+        'DELETE /app/departments/1': true,
+        'DELETE /app/shifts/s1': true,
+        'DELETE /app/employees/11': true,
+        'DELETE /app/leave_policies/p1': true,
+        'DELETE /app/holidays/h1': true,
+        'DELETE /app/master_data/m1': true,
+      })
+      const hasDelete = (path: string) =>
+        fetchMock.mock.calls.some(([url, init]) => String(url).endsWith(path) && (init as RequestInit)?.method === 'DELETE')
+
+      signIn(makeUser('Super Admin'))
+      wrapper = await mountAt('/employees')
+      await wrapper.find('button[title="Remove Employee"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Are you sure you want to delete Asha Rao?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete employee'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/employees/11')).toBe(true)
+
+      await router.push('/attendance')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Shift Templates'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete Shift"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Day Shift')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete shift'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/shifts/s1')).toBe(true)
+
+      await router.push('/leaves')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Leave Policies'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete Policy"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete policy'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/leave_policies/p1')).toBe(true)
+
+      await wrapper.findAll('button').find((b) => b.text().includes('Holiday Calendar'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete Holiday"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete holiday'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/holidays/h1')).toBe(true)
+
+      await router.push('/admin')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Salary Grades'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete grade"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete grade'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/grades/g1')).toBe(true)
+
+      await wrapper.findAll('button').find((b) => b.text().includes('Approval Workflows'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete workflow"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete workflow'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/workflows/w1')).toBe(true)
+
+      await wrapper.findAll('button').find((b) => b.text().includes('Departments'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete department"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete department'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/departments/1')).toBe(true)
+
+      const mdmWrapper = mount(MasterDataView)
+      try {
+        await settle()
+        await mdmWrapper.find('button[title="Delete"]').trigger('click')
+        await settle()
+        await mdmWrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete record'))!.trigger('click')
+        await settle()
+        expect(hasDelete('/app/master_data/m1')).toBe(true)
+      } finally {
+        mdmWrapper.unmount()
+      }
+
+      expect(confirmSpy).not.toHaveBeenCalled()
+    } finally {
+      confirmSpy.mockRestore()
+    }
   })
 })

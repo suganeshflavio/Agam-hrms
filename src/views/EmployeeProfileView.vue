@@ -38,6 +38,8 @@ import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
 import type { Employee, Department, Designation, Grade, EmployeeDocument, Payslip, CompanyInfo } from '@/types/hrms'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FormInput from '@/components/forms/FormInput.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 
@@ -226,14 +228,29 @@ const handleDocUpload = async () => {
   }
 }
 
-const handleVerifyDoc = async (docId: string, status: 'Verified' | 'Rejected') => {
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const handleVerifyDoc = (doc: EmployeeDocument, status: 'Verified' | 'Rejected') => {
   if (!employee.value) return
-  await verifyEmployeeDocument({
-    employeeId: employee.value.id,
-    documentId: docId,
-    status,
+  const targetEmployeeId = employee.value.id
+  const isVerify = status === 'Verified'
+  ask({
+    title: isVerify ? 'Verify document?' : 'Reject document?',
+    message: `${isVerify ? 'Approve and verify' : 'Reject'} "${doc.title}" for ${employee.value.firstName} ${employee.value.lastName}?`,
+    confirmLabel: isVerify ? 'Verify' : 'Reject',
+    loadingLabel: isVerify ? 'Verifying…' : 'Rejecting…',
+    tone: isVerify ? 'success' : 'danger',
+    fallbackError: 'Could not update the document status',
+    onConfirm: async () => {
+      const res = await verifyEmployeeDocument({
+        employeeId: targetEmployeeId,
+        documentId: doc.id,
+        status,
+      })
+      if (!res.error) showFeedback(`Document marked as ${status}`)
+      return res
+    },
   })
-  showFeedback(`Document marked as ${status}`)
 }
 
 // Opens the document in a new tab. The file is fetched with the user's token,
@@ -897,16 +914,16 @@ const probationLabel = computed(() => {
 
               <div v-if="doc.status === 'Pending' && canVerifyDocuments" class="flex items-center gap-1">
                 <button
-                  @click="handleVerifyDoc(doc.id, 'Verified')"
+                  @click="handleVerifyDoc(doc, 'Verified')"
                   title="Verify Document"
-                  class="p-1 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-600 hover:bg-emerald-200 transition-colors"
+                  class="p-1 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-600 hover:bg-emerald-200 transition-colors cursor-pointer"
                 >
                   <CheckCircle2 class="w-3.5 h-3.5" />
                 </button>
                 <button
-                  @click="handleVerifyDoc(doc.id, 'Rejected')"
+                  @click="handleVerifyDoc(doc, 'Rejected')"
                   title="Reject Document"
-                  class="p-1 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-600 hover:bg-rose-200 transition-colors"
+                  class="p-1 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-600 hover:bg-rose-200 transition-colors cursor-pointer"
                 >
                   <XCircle class="w-3.5 h-3.5" />
                 </button>
@@ -1158,5 +1175,6 @@ const probationLabel = computed(() => {
       v-if="isEditOpen && employee" :employee="employee"
       @close="isEditOpen = false" @saved="showFeedback('Employee details updated')"
     />
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>
