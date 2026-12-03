@@ -578,6 +578,62 @@ describe('Screens backed by the API', () => {
     expect(wrapper.find('[role="alert"]').text()).toContain('Permission denied')
   })
 
+  it('uses an in-UI dialog instead of browser confirm when removing members, tasks, or projects', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    try {
+      const fetchMock = stubBackend({
+        'GET /app/projects': [project({ canManage: true })],
+        'GET /app/projects/7': project({ canManage: true }),
+        'GET /app/todos': [todo({ id: '5', title: 'Design payslip PDF', projectId: '7', projectName: 'Payroll Revamp', canEdit: true })],
+        'DELETE /app/projects/7/members/11': project({ canManage: true, members: [] }),
+        'DELETE /app/todos/5': true,
+        'DELETE /app/projects/7': true,
+      })
+      signIn(makeUser('Super Admin'))
+      wrapper = await mountAt('/projects/7')
+
+      // 1. Remove member: opens in-UI alertdialog; Cancel keeps member; Confirm removes them
+      await wrapper.find('button[title="Remove from project"]').trigger('click')
+      await settle()
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Remove Asha Rao from the project?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Cancel')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/members/11') && (init as RequestInit)?.method === 'DELETE')).toBe(false)
+
+      await wrapper.find('button[title="Remove from project"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Remove member'))!.trigger('click')
+      await settle()
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/projects/7/members/11') && (init as RequestInit)?.method === 'DELETE')).toBe(true)
+      expect(wrapper.text()).toContain('Asha Rao removed from project')
+
+      // 2. Delete task inside TaskDetailModal: uses in-UI alertdialog
+      await wrapper.find('[data-task="5"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="dialog"]').findAll('button').find((b) => b.text().trim() === 'Delete')!.trigger('click')
+      await settle()
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Delete "Design payslip PDF"?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete task'))!.trigger('click')
+      await settle()
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/todos/5') && (init as RequestInit)?.method === 'DELETE')).toBe(true)
+
+      // 3. Delete project: uses in-UI alertdialog
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')!.trigger('click')
+      await settle()
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Delete the project "Payroll Revamp" and all its tasks?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete project'))!.trigger('click')
+      await settle()
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/projects/7') && (init as RequestInit)?.method === 'DELETE')).toBe(true)
+      expect(router.currentRoute.value.path).toBe('/projects')
+    } finally {
+      confirmSpy.mockRestore()
+    }
+  })
+
   it('sets a leave policy quota per salary grade', async () => {
     const fetchMock = stubBackend({
       'GET /app/grades': [{ id: '1', name: 'L1 Junior', level: 1 }, { id: '2', name: 'L2 Senior', level: 2 }],

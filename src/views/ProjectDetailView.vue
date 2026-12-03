@@ -11,6 +11,7 @@ import ProjectFormModal from '@/components/work/ProjectFormModal.vue'
 import TodoFormModal from '@/components/work/TodoFormModal.vue'
 import TaskDetailModal from '@/components/work/TaskDetailModal.vue'
 import TaskBoard from '@/components/work/TaskBoard.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { formatDay } from '@/components/attendance/time'
 
 // A project: details, members and a task board (To do / In progress / Done).
@@ -22,9 +23,9 @@ const { can } = usePermissions()
 const { data: project, isLoading, error } = useApiQuery<Project>(hrmsApi.endpoints.getProject, () => projectId.value)
 const { data: tasks } = useApiQuery<Todo[]>(hrmsApi.endpoints.getTodos, () => ({ view: 'project' as const, projectId: projectId.value }))
 const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmployees)
-const [deleteProject] = useApiMutation(hrmsApi.endpoints.deleteProject)
+const [deleteProject, { isLoading: deletingProject }] = useApiMutation(hrmsApi.endpoints.deleteProject)
 const [addMember, { isLoading: addingMember }] = useApiMutation(hrmsApi.endpoints.addProjectMember)
-const [removeMember] = useApiMutation(hrmsApi.endpoints.removeProjectMember)
+const [removeMember, { isLoading: removingMember }] = useApiMutation(hrmsApi.endpoints.removeProjectMember)
 
 
 const message = ref('')
@@ -53,13 +54,37 @@ const openEditTask = (t: Todo) => {
   showTaskForm.value = true
 }
 
-// ---- Project edit / delete
+// ---- Project edit / delete & confirmation dialog
+type PendingConfirm =
+  | { kind: 'project' }
+  | { kind: 'member'; employeeId: string; name: string }
+
 const showProjectForm = ref(false)
-const removeProject = async () => {
-  if (!project.value || !confirm(`Delete the project "${project.value.name}" and all its tasks?`)) return
-  const { error: err } = await deleteProject(project.value.id)
-  if (err) return flash((err as ApiError).data || 'Could not delete the project')
-  router.push(backTo.value.path)
+const pendingConfirm = ref<PendingConfirm | null>(null)
+const confirmError = ref('')
+const confirmingAction = computed(() => deletingProject.value || removingMember.value)
+
+const confirmDialogProps = computed(() => {
+  const item = pendingConfirm.value
+  if (!item) return { title: '', message: '', confirmLabel: '' }
+  if (item.kind === 'project') {
+    return {
+      title: 'Delete project?',
+      message: `Delete the project "${project.value?.name || ''}" and all its tasks?`,
+      confirmLabel: deletingProject.value ? 'Deleting…' : 'Delete project',
+    }
+  }
+  return {
+    title: 'Remove team member?',
+    message: `Remove ${item.name} from the project?`,
+    confirmLabel: removingMember.value ? 'Removing…' : 'Remove member',
+  }
+})
+
+const requestRemoveProject = () => {
+  if (!project.value) return
+  confirmError.value = ''
+  pendingConfirm.value = { kind: 'project' }
 }
 
 // ---- Members
@@ -74,10 +99,40 @@ const addNewMember = async () => {
   if (err) return flash((err as ApiError).data || 'Could not add the member')
   memberForm.value = { employeeId: '', role: '' }
 }
-const dropMember = async (employeeId: string, name: string) => {
-  if (!project.value || !confirm(`Remove ${name} from the project?`)) return
+const requestDropMember = (employeeId: string, name: string) => {
+  if (!project.value) return
+  confirmError.value = ''
+  pendingConfirm.value = { kind: 'member', employeeId, name }
+}
+
+const closeConfirm = () => {
+  if (confirmingAction.value) return
+  pendingConfirm.value = null
+  confirmError.value = ''
+}
+
+const executeConfirm = async () => {
+  if (!project.value || !pendingConfirm.value) return
+  confirmError.value = ''
+  if (pendingConfirm.value.kind === 'project') {
+    const { error: err } = await deleteProject(project.value.id)
+    if (err) {
+      confirmError.value = (err as ApiError).data || 'Could not delete the project'
+      return
+    }
+    pendingConfirm.value = null
+    router.push(backTo.value.path)
+    return
+  }
+
+  const { employeeId, name } = pendingConfirm.value
   const { error: err } = await removeMember({ projectId: project.value.id, employeeId })
-  if (err) flash((err as ApiError).data || 'Could not remove the member')
+  if (err) {
+    confirmError.value = (err as ApiError).data || 'Could not remove the member'
+    return
+  }
+  pendingConfirm.value = null
+  flash(`${name} removed from project`)
 }
 
 const STATUS: Record<ProjectStatus, string> = {
@@ -126,7 +181,7 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
               <button class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-[#044663] hover:bg-sky-50 cursor-pointer" @click="showProjectForm = true">
                 <Pencil class="w-3.5 h-3.5" /> Edit
               </button>
-              <button v-if="can('projects', 'delete')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 border border-white/25 hover:bg-white/25 cursor-pointer" @click="removeProject">
+              <button v-if="can('projects', 'delete')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 border border-white/25 hover:bg-white/25 cursor-pointer" @click="requestRemoveProject">
                 <Trash2 class="w-3.5 h-3.5" /> Delete
               </button>
             </div>
@@ -165,7 +220,7 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
                 <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ m.name }}</p>
                 <p class="text-[11px] text-slate-400 truncate">{{ m.role || m.designation || 'Member' }}</p>
               </div>
-              <button v-if="project.canManage" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove from project" @click="dropMember(m.employeeId, m.name)">
+              <button v-if="project.canManage" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove from project" @click="requestDropMember(m.employeeId, m.name)">
                 <UserMinus class="w-4 h-4" />
               </button>
             </li>
@@ -193,5 +248,15 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
       @close="showTaskForm = false" @saved="flash(taskToEdit ? 'Task updated' : 'Task added')"
     />
     <ProjectFormModal v-if="showProjectForm && project" :project="project" @close="showProjectForm = false" @saved="flash('Project updated')" />
+    <ConfirmDialog
+      :open="!!pendingConfirm"
+      :title="confirmDialogProps.title"
+      :message="confirmDialogProps.message"
+      :confirm-label="confirmDialogProps.confirmLabel"
+      :loading="confirmingAction"
+      :error="confirmError"
+      @cancel="closeConfirm"
+      @confirm="executeConfirm"
+    />
   </div>
 </template>

@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { AlertTriangle, X } from '@lucide/vue'
+
+// In-app confirmation modal replacing native window.confirm() prompts.
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    title: string
+    message: string
+    confirmLabel?: string
+    cancelLabel?: string
+    tone?: 'danger' | 'primary'
+    loading?: boolean
+    error?: string
+  }>(),
+  {
+    confirmLabel: 'Confirm',
+    cancelLabel: 'Cancel',
+    tone: 'danger',
+    loading: false,
+    error: '',
+  },
+)
+
+const emit = defineEmits<{ confirm: []; cancel: [] }>()
+const cancelBtn = ref<HTMLButtonElement | null>(null)
+
+const onCancel = () => {
+  if (!props.loading) emit('cancel')
+}
+
+const onKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.open && !props.loading) emit('cancel')
+}
+
+watch(
+  () => props.open,
+  async (isOpen) => {
+    if (isOpen) {
+      window.addEventListener('keydown', onKeydown)
+      await nextTick()
+      cancelBtn.value?.focus()
+    } else {
+      window.removeEventListener('keydown', onKeydown)
+    }
+  },
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <div
+    v-if="open"
+    class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+    @click.self="onCancel"
+  >
+    <div
+      class="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-6 space-y-5 shadow-2xl border border-slate-200/70 dark:border-slate-800"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-message"
+    >
+      <div class="flex items-start justify-between gap-4">
+        <div class="flex items-start gap-3 min-w-0">
+          <div
+            class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+            :class="
+              tone === 'danger'
+                ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'
+                : 'bg-sky-50 text-[#1989d9] dark:bg-sky-950/60 dark:text-[#38a5e4]'
+            "
+          >
+            <AlertTriangle class="w-5 h-5" />
+          </div>
+          <div class="min-w-0">
+            <h3 id="confirm-dialog-title" class="text-base font-bold text-slate-900 dark:text-white">
+              {{ title }}
+            </h3>
+            <p id="confirm-dialog-message" class="text-sm text-slate-600 dark:text-slate-300 mt-1 break-words">
+              {{ message }}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          :disabled="loading"
+          class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer shrink-0"
+          aria-label="Close confirmation"
+          @click="onCancel"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+
+      <p v-if="error" role="alert" class="px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+        {{ error }}
+      </p>
+
+      <div class="flex gap-2">
+        <button
+          ref="cancelBtn"
+          type="button"
+          :disabled="loading"
+          class="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          @click="onCancel"
+        >
+          {{ cancelLabel }}
+        </button>
+        <button
+          type="button"
+          :disabled="loading"
+          class="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50 cursor-pointer transition-colors"
+          :class="
+            tone === 'danger'
+              ? 'bg-rose-600 hover:bg-rose-700'
+              : 'bg-[#1989d9] hover:bg-[#1478c0]'
+          "
+          @click="emit('confirm')"
+        >
+          {{ confirmLabel }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
