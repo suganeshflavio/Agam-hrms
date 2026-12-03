@@ -83,7 +83,7 @@ const companyFields: { key: keyof CompanyInfo; label: string; placeholder?: stri
 ]
 const startEditCompany = () => {
   companyError.value = ''
-  companyForm.value = { ...(company.value || {}) }
+  companyForm.value = { ...company.value }
   isEditingCompany.value = true
 }
 const saveCompany = async () => {

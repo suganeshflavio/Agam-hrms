@@ -458,6 +458,126 @@ describe('Screens backed by the API', () => {
     expect(postBody(fetchMock, '/app/todos')).toMatchObject({ title: 'Write tests', projectId: '7', status: 'To do' })
   })
 
+  const stubStatefulTodos = (tasks: ReturnType<typeof todo>[], options: { failWith?: string } = {}) => {
+    const baseFetch = stubBackend({
+      'GET /app/projects': [project()],
+      'GET /app/projects/7': project(),
+    })
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/, '')
+      const method = (init?.method || 'GET').toUpperCase()
+      if (method === 'GET' && path === '/app/todos') {
+        return json({ status: 'success', data: tasks.map((t) => ({ ...t })) })
+      }
+      const match = path.match(/^\/app\/todos\/(.+)$/)
+      if (method === 'PATCH' && match) {
+        if (options.failWith) return json({ status: 'error', message: options.failWith }, 403)
+        const body = JSON.parse(String(init?.body || '{}'))
+        const idx = tasks.findIndex((t) => t.id === match[1])
+        if (idx >= 0) {
+          tasks[idx] = { ...tasks[idx]!, status: body.updates.status, overdue: body.updates.status === 'Done' ? false : tasks[idx]!.overdue }
+          return json({ status: 'success', data: { ...tasks[idx] } })
+        }
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const dragTaskToColumn = async (taskId: string, column: string) => {
+    await wrapper!.find(`[data-task="${taskId}"]`).trigger('dragstart')
+    const col = wrapper!.find(`[data-column="${column}"]`)
+    await col.trigger('dragenter')
+    await col.trigger('dragover')
+    return col
+  }
+
+  it('moves tasks between columns via drag and drop on project and My Tasks boards', async () => {
+    const fetchMock = stubStatefulTodos([
+      todo({ id: '5', title: 'Design payslip PDF', projectId: '7', projectName: 'Payroll Revamp', status: 'To do', canChangeStatus: true }),
+      todo({ id: '6', title: 'Locked task', projectId: '7', projectName: 'Payroll Revamp', status: 'In progress', canChangeStatus: false }),
+    ])
+
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/projects/7')
+
+    // Read-only card is not draggable; movable card shows drag handle
+    expect(wrapper.find('[data-task="6"]').attributes('draggable')).toBe('false')
+    expect(wrapper.find('[data-task="6"] [data-drag-handle]').exists()).toBe(false)
+    expect(wrapper.find('[data-task="5"]').attributes('draggable')).toBe('true')
+    expect(wrapper.find('[data-task="5"] [data-drag-handle]').exists()).toBe(true)
+
+    // Drag task 5 from To do -> Done
+    const doneCol = await dragTaskToColumn('5', 'Done')
+    expect(doneCol.text()).toContain('Drop to move to Done')
+    await doneCol.trigger('drop')
+    // Optimistically moved before settle completes
+    expect(wrapper.find('[data-column="Done"]').text()).toContain('Design payslip PDF')
+    await settle()
+
+    const patchCalls = () =>
+      fetchMock.mock.calls.filter(([url, init]) => String(url).includes('/app/todos/') && (init as RequestInit)?.method === 'PATCH')
+    expect(patchCalls()).toHaveLength(1)
+    expect(JSON.parse(String((patchCalls()[0]![1] as RequestInit).body))).toEqual({ updates: { status: 'Done' } })
+    expect(wrapper.text()).toContain('Moved to Done')
+    expect(wrapper.find('[data-column="Done"]').text()).toContain('Design payslip PDF')
+
+    // Dropping onto the same column or dragging a locked task does not trigger a PATCH
+    const sameCol = await dragTaskToColumn('5', 'Done')
+    expect(sameCol.text()).not.toContain('Drop to move to Done')
+    await sameCol.trigger('drop')
+    const lockedDrop = await dragTaskToColumn('6', 'Done')
+    await lockedDrop.trigger('drop')
+    await settle()
+    expect(patchCalls()).toHaveLength(1)
+
+    // Works on My Tasks (/todos) as well: move task 5 back to In progress via drag, then To do via touch handle
+    await router.push('/todos')
+    await settle()
+    const inProgressCol = await dragTaskToColumn('5', 'In progress')
+    await inProgressCol.trigger('drop')
+    await settle()
+    expect(patchCalls()).toHaveLength(2)
+    expect(JSON.parse(String((patchCalls()[1]![1] as RequestInit).body))).toEqual({ updates: { status: 'In progress' } })
+    expect(wrapper.find('[data-column="In progress"]').text()).toContain('Design payslip PDF')
+
+    const prevElementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => wrapper!.find('[data-column="To do"]').element
+    try {
+      const handle = wrapper!.find('[data-task="5"] [data-drag-handle]')
+      await handle.trigger('touchstart', { touches: [{ clientX: 10, clientY: 10 }] })
+      await handle.trigger('touchmove', { touches: [{ clientX: 50, clientY: 10 }] })
+      await handle.trigger('touchend')
+      await settle()
+    } finally {
+      document.elementFromPoint = prevElementFromPoint
+    }
+    expect(patchCalls()).toHaveLength(3)
+    expect(JSON.parse(String((patchCalls()[2]![1] as RequestInit).body))).toEqual({ updates: { status: 'To do' } })
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Design payslip PDF')
+  })
+
+  it('reverts a dragged task and shows an error when updating status fails', async () => {
+    stubStatefulTodos([todo()], { failWith: 'Permission denied' })
+
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/todos')
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Prepare attendance report')
+
+    const doneCol = await dragTaskToColumn('1', 'Done')
+    await doneCol.trigger('drop')
+    // Optimistically moved while request is in flight
+    expect(wrapper.find('[data-column="Done"]').text()).toContain('Prepare attendance report')
+
+    await settle()
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Prepare attendance report')
+    expect(wrapper.find('[data-column="Done"]').text()).not.toContain('Prepare attendance report')
+    expect(wrapper.find('[role="alert"]').text()).toContain('Permission denied')
+  })
+
   it('sets a leave policy quota per salary grade', async () => {
     const fetchMock = stubBackend({
       'GET /app/grades': [{ id: '1', name: 'L1 Junior', level: 1 }, { id: '2', name: 'L2 Senior', level: 2 }],

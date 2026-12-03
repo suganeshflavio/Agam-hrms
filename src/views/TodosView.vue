@@ -144,7 +144,7 @@ const chip = (active: boolean) =>
       </div>
       <TaskBoard
         v-else :tasks="tasks" :show-project="scope === 'all'" :show-assignee="true" :my-id="myId"
-        @open="(t) => (viewingTask = t)" @add="openNew"
+        @open="(t) => (viewingTask = t)" @add="openNew" @changed="flash"
       />
     </template>
 

@@ -145,7 +145,7 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
               <Plus class="w-4 h-4" /> Add task
             </button>
           </div>
-          <TaskBoard :tasks="tasks || []" @open="(t) => (viewingTask = t)" @add="openNewTask" />
+          <TaskBoard :tasks="tasks || []" @open="(t) => (viewingTask = t)" @add="openNewTask" @changed="flash" />
         </section>
 
         <!-- Members -->

@@ -36,7 +36,7 @@ export const makeUser = (
     designation: 'Engineer',
     permissions: MODULES.map((module) => ({
       module,
-      actions: { ...all(full), ...(defaults[module] || {}), ...(grants[module] || {}) },
+      actions: { ...all(full), ...defaults[module], ...grants[module] },
     })),
     ...overrides,
   }

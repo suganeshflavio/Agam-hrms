@@ -681,3 +681,36 @@ export const hrmsApi = createApi({
 })
 
 export default hrmsApi
+
+// Keep Kanban boards responsive while PATCH /app/todos/:id and the tag refetch are in flight.
+hrmsApi.enhanceEndpoints({
+  endpoints: {
+    updateTodo: {
+      async onQueryStarted({ id, updates }, { dispatch, getState, queryFulfilled }) {
+        if (!updates.status) return
+        const nextStatus = updates.status
+        const state = getState() as Parameters<typeof hrmsApi.util.selectInvalidatedBy>[0]
+        const queries = hrmsApi.util.selectInvalidatedBy(state, ['Todos'])
+        const patches = queries
+          .filter((q) => q.endpointName === 'getTodos')
+          .map((q) =>
+            dispatch(
+              hrmsApi.util.updateQueryData(
+                'getTodos',
+                q.originalArgs as { view: 'mine' | 'team' | 'assigned' | 'project'; projectId?: string },
+                (draft) => {
+                  const target = draft.find((t) => t.id === id)
+                  if (target) target.status = nextStatus
+                },
+              ),
+            ),
+          )
+        try {
+          await queryFulfilled
+        } catch {
+          patches.forEach((p) => p.undo())
+        }
+      },
+    },
+  },
+})

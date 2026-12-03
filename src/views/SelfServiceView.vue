@@ -199,7 +199,7 @@ const formatCurrency = (val: number) => formatMoney(val)
 <template>
   <div class="space-y-6 max-w-7xl mx-auto">
     <!-- Header Banner -->
-    <div class="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-indigo-700 via-indigo-600 to-purple-600 text-white shadow-xl shadow-indigo-600/10 flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
+    <div class="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-[#044663] via-[#095f87] to-[#1989d9] text-white shadow-xl shadow-indigo-600/10 flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
       <div class="absolute -right-12 -bottom-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
 
       <div class="flex items-center gap-4 relative">
