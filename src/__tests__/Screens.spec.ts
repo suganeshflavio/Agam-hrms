@@ -712,4 +712,22 @@ describe('Screens backed by the API', () => {
     expect(lines.text()).toContain('Diwali bonus')
     expect(lines.text()).toContain('Conveyance')
   })
+  it('shows birthdays and work anniversaries on the dashboard', async () => {
+    const today = new Date()
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const later = new Date(today)
+    later.setDate(later.getDate() + 3)
+    stubBackend({
+      'GET /app/celebrations': [
+        { employeeId: '7', employeeName: 'Asha Iyer', designation: 'Developer', department: 'Engineering', occasion: 'Birthday', date: iso(today), isToday: true },
+        { employeeId: '8', employeeName: 'Ravi Kumar', designation: 'Lead', department: 'Engineering', occasion: 'Work anniversary', date: iso(later), isToday: false, years: 4 },
+      ],
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/')
+    const card = wrapper.find('[data-section="celebrations"]')
+    expect(card.text()).toContain('Asha Iyer')
+    expect(card.text()).toContain('Birthday · today')
+    expect(card.text()).toContain('4 years at the company')
+  })
 })

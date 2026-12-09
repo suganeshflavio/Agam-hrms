@@ -24,6 +24,7 @@ import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
 import type { HRMSStats, LeaveRequest, AttendanceRecord, Employee } from '@/types/hrms'
 import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+import CelebrationsCard from '@/components/updates/CelebrationsCard.vue'
 const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
@@ -204,8 +205,11 @@ const handleReject = async (id: string) => {
       </div>
     </div>
 
-    <!-- Latest company announcements -->
-    <AnnouncementsPanel :limit="3" compact @view-all="router.push('/updates')" />
+    <!-- Latest company announcements and this week's celebrations -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <AnnouncementsPanel class="lg:col-span-2" :limit="3" compact @view-all="router.push('/updates')" />
+      <CelebrationsCard />
+    </div>
 
     <!-- Main Dashboard Panels: Daily Attendance Register & Leave Management Top 5 -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">

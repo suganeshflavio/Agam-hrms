@@ -42,6 +42,7 @@ import type {
   LetterTemplate,
   Announcement,
   CompanyPolicy,
+  Celebration,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -299,6 +300,12 @@ export const hrmsApi = createApi({
         return runQuery(() => apiRequest(`/app/reports/${name}`, { query: params }))
       },
       providesTags: ['Attendance', 'Leaves', 'Payroll', 'Employees', 'Projects'],
+    }),
+    getCelebrations: builder.query<Celebration[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/celebrations', { query: { days: 7 } }))
+      },
+      providesTags: ['Employees'],
     }),
     getAnnouncements: builder.query<Announcement[], void>({
       async queryFn() {

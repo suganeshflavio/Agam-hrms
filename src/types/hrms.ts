@@ -868,3 +868,18 @@ export interface CompanyPolicy {
   acknowledgedCount?: number
   staffCount?: number
 }
+
+export interface Celebration {
+  employeeId: string
+  employeeName: string
+  designation: string
+  department: string
+  avatarUrl?: string
+  occasion: 'Birthday' | 'Work anniversary'
+  /** This year's date of the occasion. */
+  date: string
+  isToday: boolean
+  isMe?: boolean
+  /** Work anniversaries: years completed. */
+  years?: number
+}
