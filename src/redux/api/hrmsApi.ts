@@ -716,7 +716,7 @@ export const hrmsApi = createApi({
       async queryFn({ id, ...body }) {
         return runQuery(() => apiRequest(`/app/resignations/${id}`, { method: 'PATCH', body }))
       },
-      invalidatesTags: ['Resignations', 'Employees', 'Stats'],
+      invalidatesTags: ['Resignations', 'Exits', 'Employees', 'Stats'],
     }),
     withdrawResignation: builder.mutation<Resignation, string>({
       async queryFn(id) {

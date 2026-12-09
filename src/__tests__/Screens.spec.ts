@@ -650,4 +650,25 @@ describe('Screens backed by the API', () => {
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/policies/4/acknowledge') && (init as RequestInit).method === 'POST')).toBe(true)
     expect(wrapper.text()).toContain('You acknowledged “Leave Policy”')
   })
+  it('shows HR the resignations waiting for a decision on Exit Management', async () => {
+    const pending = {
+      id: '12', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-12-09', proposedLastDay: '2027-01-08', noticeDays: 30, reason: 'Moving abroad', status: 'Pending', canAct: true, canWithdraw: false,
+    }
+    const fetchMock = stubBackend({
+      'GET /app/exits': [],
+      'GET /app/resignations': [pending],
+      'PATCH /app/resignations/12': { ...pending, status: 'Approved', canAct: false, lastWorkingDay: '2027-01-08' },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/exits')
+    const section = wrapper.find('[data-section="resignation-requests"]')
+    expect(section.text()).toContain('Asha Iyer')
+    expect(section.text()).toContain('1 waiting for your decision')
+    expect(wrapper.text()).not.toContain('My Resignation')
+
+    await section.findAll('button').find((b) => b.text().includes('Approve'))!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/resignations/12') && (init as RequestInit).method === 'PATCH')).toBe(true)
+  })
 })

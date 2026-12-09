@@ -10,6 +10,8 @@ import { formatDay } from '@/components/attendance/time'
 
 // The employee's own resignation (submit / status / withdraw) and, for
 // reporting managers and HR, the resignations waiting for their decision.
+// reviewOnly: just the requests to decide (Exit Management), without "My resignation".
+const props = withDefaults(defineProps<{ reviewOnly?: boolean }>(), { reviewOnly: false })
 const { user, hasEmployeeProfile } = usePermissions()
 const { data: resignations, isLoading, error } = useApiQuery<Resignation[]>(hrmsApi.endpoints.getResignations)
 const { data: policy } = useApiQuery<{ noticePeriodDays: number }>(hrmsApi.endpoints.getResignationPolicy)
@@ -91,7 +93,7 @@ const inputCls =
     <div v-if="error" class="p-6 rounded-3xl border border-rose-200 text-center text-sm text-rose-600">{{ error?.data || 'Could not load resignations' }}</div>
 
     <!-- My resignation -->
-    <section v-if="hasEmployeeProfile" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 sm:p-6">
+    <section v-if="hasEmployeeProfile && !props.reviewOnly" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 sm:p-6">
       <div class="flex items-center gap-3 mb-5">
         <div class="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
           <DoorOpen class="w-5 h-5" />
@@ -174,7 +176,7 @@ const inputCls =
     </section>
 
     <!-- Review: managers and HR -->
-    <section v-if="others.length" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+    <section v-if="others.length" data-section="resignation-requests" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
       <div class="p-4 sm:p-6 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
         <div class="w-10 h-10 rounded-2xl bg-[#1989d9]/10 text-[#1989d9] flex items-center justify-center shrink-0">
           <CalendarClock class="w-5 h-5" />

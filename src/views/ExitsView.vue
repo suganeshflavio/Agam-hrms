@@ -7,6 +7,7 @@ import { useApiQuery } from '@/redux/vueAdapter'
 import type { ApiError } from '@/services/apiClient'
 import type { ExitSummary } from '@/types/hrms'
 import ExitDetailPanel from '@/components/exits/ExitDetailPanel.vue'
+import ResignationPanel from '@/components/requests/ResignationPanel.vue'
 import { formatDay } from '@/components/attendance/time'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 
@@ -42,11 +43,14 @@ const dueText = (e: ExitSummary) => (e.status === 'Exited' ? 'Exited' : e.daysLe
         <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Exit Management</h1>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Clearance, exit interview, full &amp; final settlement and letters for leaving employees</p>
       </div>
-      <RefreshButton class="self-start sm:self-auto" :tags="['Exits']" label="Refresh" />
+      <RefreshButton class="self-start sm:self-auto" :tags="['Exits', 'Resignations']" label="Refresh" />
     </div>
 
     <!-- List -->
     <template v-if="!selectedId">
+      <!-- Resignations waiting for a decision (approved ones move to the exit list below) -->
+      <ResignationPanel review-only />
+
       <div class="flex flex-wrap gap-2 text-xs">
         <button v-for="f in (['Serving notice', 'Exited', 'All'] as const)" :key="f" type="button" class="px-3.5 py-2 rounded-2xl border font-bold cursor-pointer" :class="chip(filter === f)" @click="filter = f">
           {{ f }} {{ f === 'All' ? exits?.length || 0 : (exits || []).filter((e) => e.status === f).length }}
