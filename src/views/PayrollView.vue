@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PayslipLines from '@/components/payroll/PayslipLines.vue'
 import { RouterLink } from 'vue-router'
 import { ref, computed } from 'vue'
 import {
@@ -420,64 +421,12 @@ const formatCurrency = (val: number) => formatMoney(val)
             </div>
             <div>
               <span class="text-slate-400 block">Paid Days / LOP</span>
-              <span class="font-bold text-slate-800 dark:text-slate-200">{{ selectedPayslip.paidDays }} Days / {{ selectedPayslip.lossOfPayDays }} LOP</span>
+              <span class="font-bold text-slate-800 dark:text-slate-200">{{ selectedPayslip.paidDays }} Days / {{ Math.max(selectedPayslip.lossOfPayDays - (selectedPayslip.notEmployedDays || 0), 0) }} LOP<template v-if="selectedPayslip.notEmployedDays"> · {{ selectedPayslip.notEmployedDays }} before joining / after leaving</template></span>
             </div>
           </div>
 
-          <!-- Breakdown Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
-            <div class="space-y-2">
-              <h3 class="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] pb-2 border-b border-slate-200 dark:border-slate-800">
-                Gross Earnings
-              </h3>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Basic Salary</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.basic) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">House Rent Allowance (HRA)</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.hra) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Special Allowance</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.specialAllowance) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Conveyance Allowance</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.conveyance) }}</span>
-              </div>
-              <div class="flex justify-between py-2 border-t border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-white">
-                <span>Total Earnings</span>
-                <span class="font-mono text-emerald-600 dark:text-emerald-400">{{ formatCurrency(selectedPayslip.breakdown.grossEarnings) }}</span>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <h3 class="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] pb-2 border-b border-slate-200 dark:border-slate-800">
-                Statutory Deductions
-              </h3>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Provident Fund (PF)</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.providentFund) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Income Tax (TDS)</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.incomeTaxTds) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Professional Tax (PT)</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.professionalTax) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Other Deductions</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.medicalInsurance) }}</span>
-              </div>
-              <div class="flex justify-between py-2 border-t border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-white">
-                <span>Total Deductions</span>
-                <span class="font-mono text-rose-500">-{{ formatCurrency(selectedPayslip.breakdown.totalDeductions) }}</span>
-              </div>
-            </div>
-          </div>
+          <!-- Earnings and deductions, line by line -->
+          <PayslipLines :payslip="selectedPayslip" />
 
           <!-- Net Pay Banner -->
           <div class="p-4 rounded-2xl bg-[#044663] text-white flex items-center justify-between">

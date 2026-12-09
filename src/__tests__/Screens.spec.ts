@@ -693,4 +693,23 @@ describe('Screens backed by the API', () => {
     expect(wrapper.find('[data-section="approvals-resignations"]').text()).toContain('Asha Iyer')
     expect(wrapper.text()).toContain('Open Exit Management')
   })
+  it('shows every payslip line, including a bonus under its own name', async () => {
+    const slip = {
+      id: '5', payslipNumber: 'PAY-2026-11-AGM-007', employeeId: '11', employeeName: 'Asha Rao', employeeCode: 'AGM-007', department: 'Engineering',
+      designation: 'Engineer', bankAccount: 'HDFC', monthYear: 'November 2026', paidDays: 30, lossOfPayDays: 0, paymentStatus: 'Paid',
+      paymentDate: '2026-12-01', downloadAccessGranted: true,
+      earnings: [{ name: 'Basic', amount: 25000 }, { name: 'Conveyance', amount: 2500 }, { name: 'Diwali bonus', amount: 5000 }],
+      deductions: [{ name: 'Provident Fund (Employee)', amount: 1800 }],
+      breakdown: { basic: 25000, hra: 12500, specialAllowance: 10000, conveyance: 2500, otherEarnings: 5000, providentFund: 1800, professionalTax: 0,
+        incomeTaxTds: 0, medicalInsurance: 0, grossEarnings: 55000, totalDeductions: 1800, netPay: 53200 },
+    }
+    stubBackend({ 'GET /app/payslips': [slip] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/payroll')
+    await wrapper.findAll('button').find((b) => b.text() === 'Inspect')!.trigger('click')
+    await settle()
+    const lines = wrapper.find('[data-payslip-lines]')
+    expect(lines.text()).toContain('Diwali bonus')
+    expect(lines.text()).toContain('Conveyance')
+  })
 })

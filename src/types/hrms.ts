@@ -463,6 +463,8 @@ export interface SalaryBreakdown {
   hra: number
   specialAllowance: number
   conveyance: number
+  /** Bonuses, encashment and other one-off earnings. */
+  otherEarnings?: number
   providentFund: number
   professionalTax: number
   incomeTaxTds: number
@@ -488,6 +490,12 @@ export interface Payslip {
   paymentStatus: 'Paid' | 'Processing' | 'Hold'
   paymentDate: string
   downloadAccessGranted?: boolean
+  /** Every line as calculated by payroll. */
+  earnings?: { name: string; amount: number }[]
+  deductions?: { name: string; amount: number }[]
+  employerContributions?: { name: string; amount: number }[]
+  /** Days before joining / after leaving (counted in lossOfPayDays). */
+  notEmployedDays?: number
 }
 
 // ==========================================
