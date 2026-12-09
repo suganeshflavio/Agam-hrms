@@ -65,7 +65,7 @@ const destination = (n: AppNotification): string | null => {
     case 'AttendanceCorrection': return approver ? '/attendance?tab=approvals&sub=regularizations' : '/attendance'
     case 'Resignation':
       if (n.category === 'exit') return `/exits?id=${n.record_id}`
-      return approver ? '/exits' : '/self-service?tab=resignation'
+      return approver ? '/attendance?tab=approvals&sub=resignations' : '/self-service?tab=resignation'
     case 'ProfileChangeRequest': return '/self-service'
     case 'PayrollRun': return '/payroll'
     case 'Project': return `/projects/${n.record_id}`

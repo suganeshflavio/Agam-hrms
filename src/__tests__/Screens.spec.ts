@@ -679,4 +679,18 @@ describe('Screens backed by the API', () => {
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.find('nav').text()).not.toContain('Employee Self-Service')
   })
+  it('lists resignations under Attendance → Requests & Approvals', async () => {
+    const pending = {
+      id: '12', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-12-09', proposedLastDay: '2027-01-08', noticeDays: 30, reason: 'Moving abroad', status: 'Pending', canAct: true, canWithdraw: false,
+    }
+    stubBackend({ 'GET /app/resignations': [pending] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/attendance?tab=approvals&sub=resignations')
+    const tab = wrapper.findAll('[role="tab"]').find((t) => t.text().includes('Resignations'))!
+    expect(tab.attributes('aria-selected')).toBe('true')
+    expect(tab.text()).toContain('1')
+    expect(wrapper.find('[data-section="approvals-resignations"]').text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('Open Exit Management')
+  })
 })
