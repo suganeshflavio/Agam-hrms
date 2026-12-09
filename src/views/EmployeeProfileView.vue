@@ -764,6 +764,13 @@ const probationLabel = computed(() => {
           <div v-if="employee.probationEndDate" class="space-y-1">
             <span class="text-slate-400 font-medium">Probation End Date</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ formatDate(employee.probationEndDate) }}</p>
+            <button
+              v-if="employee.status === 'Probation'" type="button"
+              class="text-[11px] font-semibold text-[#1989d9] hover:underline cursor-pointer"
+              @click="router.push('/probation')"
+            >
+              Review probation →
+            </button>
           </div>
           <div v-if="employee.confirmationDate" class="space-y-1">
             <span class="text-slate-400 font-medium">Confirmation Date</span>

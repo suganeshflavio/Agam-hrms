@@ -218,7 +218,8 @@ describe('Screens backed by the API', () => {
     expect((lastName.element as HTMLInputElement).value).toBe('Rao')
     await lastName.setValue('Menon')
 
-    await wrapper.findAll('button').find((b) => b.text().includes('Review'))!.trigger('click')
+    // The wizard's Review step (not the "Probation Reviews" button on the page).
+    await wrapper.findAll('button').find((b) => b.text().includes('Review') && !b.text().includes('Probation'))!.trigger('click')
     await settle()
     await wrapper.findAll('button').find((b) => b.text().includes('Save changes'))!.trigger('click')
     await settle()

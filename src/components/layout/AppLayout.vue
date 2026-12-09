@@ -19,7 +19,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
-  BadgeCheck,
   BarChart3,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
@@ -70,7 +69,6 @@ const navSections = computed(() => {
       items: [
         { name: 'HR Administration', path: '/admin', icon: ShieldCheck, permission: 'admin' },
         { name: 'Employee Onboarding', path: '/employees', icon: Users, permission: 'employees' },
-        { name: 'Probation Reviews', path: '/probation', icon: BadgeCheck, permission: 'employees', team: true },
         { name: 'Attendance & Shifts', path: '/attendance', icon: Clock, permission: 'attendance', selfService: true },
         { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
         { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
