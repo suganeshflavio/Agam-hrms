@@ -344,7 +344,8 @@ const handleTogglePermission = async (
 const handleCreateRole = async () => {
   if (!newRoleName.value) return
   if (!canEditAdmin.value) return
-  // The five modules of Roles & Permissions, read-only to start.
+  // Modules of Roles & Permissions, read-only to start; Employee Self-Service
+  // (own attendance, leave, payslips and requests) starts fully on.
   const standardModules = ['HR Administration', 'Employee Onboarding', 'Attendance', 'Leave Management', 'Payroll & Tax']
 
   const { error } = await addRole({
@@ -357,7 +358,7 @@ const handleCreateRole = async () => {
       write: false,
       delete: false,
       approve: false,
-    })),
+    })).concat([{ module: 'Employee Self-Service', read: true, write: true, delete: false, approve: false }]),
   })
 
   if (error) return showAdminError(error)
@@ -681,6 +682,9 @@ const handleCreateRole = async () => {
               >
                 <td class="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-200">
                   {{ perm.module }}
+                  <p v-if="perm.module === 'Employee Self-Service'" class="text-[10px] font-normal text-slate-400 mt-0.5">
+                    Read: own profile, attendance, leave, payslips · Write: punch, leave / WFH / regularization / resignation requests
+                  </p>
                 </td>
 
                 <!-- Read Action Checkbox -->
@@ -709,8 +713,9 @@ const handleCreateRole = async () => {
                   </label>
                 </td>
 
-                <!-- Delete Action Checkbox -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- Delete Action Checkbox (not used by Employee Self-Service) -->
+                <td v-if="perm.module === 'Employee Self-Service'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
+                <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
                       type="checkbox"
@@ -722,8 +727,9 @@ const handleCreateRole = async () => {
                   </label>
                 </td>
 
-                <!-- Approve Action Checkbox -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- Approve Action Checkbox (not used by Employee Self-Service) -->
+                <td v-if="perm.module === 'Employee Self-Service'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
+                <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
                       type="checkbox"

@@ -671,4 +671,11 @@ describe('Screens backed by the API', () => {
     await settle()
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/resignations/12') && (init as RequestInit).method === 'PATCH')).toBe(true)
   })
+  it('hides Employee Self-Service when the role has it switched off', async () => {
+    stubBackend()
+    signIn(makeUser('General Employee', {}, { self_service: { view: false, create: false, edit: false } }))
+    wrapper = await mountAt('/self-service')
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('nav').text()).not.toContain('Employee Self-Service')
+  })
 })

@@ -76,7 +76,7 @@ const navSections = computed(() => {
         { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
         { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck, selfService: true },
         { name: 'Reports', path: '/reports', icon: BarChart3, permission: 'attendance', team: true },
-      ].filter((item) => (item.selfService && hasEmployeeProfile) || ('team' in item && authUser.value?.managesTeam) || (item.permission ? can(item.permission) : false)),
+      ].filter((item) => (item.selfService && hasEmployeeProfile && can('self_service')) || ('team' in item && authUser.value?.managesTeam) || (item.permission ? can(item.permission) : false)),
     },
     {
       title: 'Work',

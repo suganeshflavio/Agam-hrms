@@ -30,6 +30,7 @@ export interface UserPermission {
     | 'expenses'
     | 'exit'
     | 'master-data'
+    | 'self_service'
   actions: PermissionAction
 }
 

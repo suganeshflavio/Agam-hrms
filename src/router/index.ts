@@ -140,7 +140,7 @@ const router = createRouter({
       path: '/self-service',
       name: 'self-service',
       component: SelfServiceView,
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, permission: 'self_service' },
     },
     {
       path: '/todos',
