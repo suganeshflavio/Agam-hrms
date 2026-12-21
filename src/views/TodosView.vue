@@ -9,6 +9,7 @@ import type { Project, Todo, TodoStatus } from '@/types/hrms'
 import TaskBoard from '@/components/work/TaskBoard.vue'
 import TaskDetailModal from '@/components/work/TaskDetailModal.vue'
 import TodoFormModal from '@/components/work/TodoFormModal.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // My Tasks: your todos, the ones you handed out, and your projects' tasks on one board (To do / In progress /
 // Done), filtered by project.
@@ -69,13 +70,16 @@ const chip = (active: boolean) =>
         <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">My Tasks</h1>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Your tasks, the ones you assigned, and your project teams' tasks</p>
       </div>
+      <div class="self-start sm:self-auto flex items-center gap-2">
+      <RefreshButton :tags="['Todos', 'Projects']" label="Refresh" />
       <button
         v-if="hasEmployeeProfile"
-        class="self-start sm:self-auto flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] shadow-md shadow-[#1989d9]/30 cursor-pointer"
+        class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] shadow-md shadow-[#1989d9]/30 cursor-pointer"
         @click="openNew()"
       >
         <Plus class="w-4 h-4" /> New task
       </button>
+      </div>
     </div>
 
     <p v-if="!hasEmployeeProfile" class="p-6 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 text-sm text-slate-500 text-center">

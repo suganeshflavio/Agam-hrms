@@ -38,6 +38,9 @@ import AppLogo from '@/components/common/AppLogo.vue'
 import ResignationPanel from '@/components/requests/ResignationPanel.vue'
 import RemoteWorkRequests from '@/components/requests/RemoteWorkRequests.vue'
 import PunchControl from '@/components/attendance/PunchControl.vue'
+import PayslipLines from '@/components/payroll/PayslipLines.vue'
+import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+import PoliciesPanel from '@/components/updates/PoliciesPanel.vue'
 import { usePunch } from '@/composables/usePunch'
 
 const router = useRouter()
@@ -62,10 +65,10 @@ const { statusLabel: punchStatus } = usePunch()
 const [applyLeave, { isLoading: isApplyingLeave }] = useApiMutation(hrmsApi.endpoints.applyLeave)
 
 // Tab & Modal State
-type EssTab = 'overview' | 'leaves' | 'payslips' | 'attendance' | 'wfh' | 'resignation'
+type EssTab = 'overview' | 'leaves' | 'payslips' | 'attendance' | 'wfh' | 'resignation' | 'announcements' | 'policies'
 // ?tab=wfh (e.g. from the attendance calendar's quick actions) opens that tab.
 const route = useRoute()
-const ESS_TABS: EssTab[] = ['overview', 'leaves', 'payslips', 'attendance', 'wfh', 'resignation']
+const ESS_TABS: EssTab[] = ['overview', 'leaves', 'payslips', 'attendance', 'wfh', 'resignation', 'announcements', 'policies']
 const tabFromRoute = () => (ESS_TABS.includes(route.query.tab as EssTab) ? (route.query.tab as EssTab) : 'overview')
 const activeTab = ref<EssTab>(tabFromRoute())
 watch(() => route.query.tab, () => (activeTab.value = tabFromRoute()))
@@ -370,7 +373,22 @@ const formatCurrency = (val: number) => formatMoney(val)
         <DoorOpen class="w-4 h-4" />
         <span>Resignation</span>
       </button>
+      <button
+        v-for="t in ([{ id: 'announcements', label: 'Announcements' }, { id: 'policies', label: 'Policies' }] as const)" :key="t.id"
+        @click="activeTab = t.id"
+        :class="[
+          'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap',
+          activeTab === t.id
+            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
+            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+        ]"
+      >
+        <span>{{ t.label }}</span>
+      </button>
     </div>
+
+    <AnnouncementsPanel v-if="activeTab === 'announcements'" />
+    <PoliciesPanel v-if="activeTab === 'policies'" />
 
     <!-- TAB 1: OVERVIEW -->
     <div v-if="activeTab === 'overview'" class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -789,43 +807,7 @@ const formatCurrency = (val: number) => formatMoney(val)
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
-            <div class="space-y-2">
-              <h3 class="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] pb-2 border-b border-slate-200 dark:border-slate-800">
-                Gross Earnings
-              </h3>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Basic Pay</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.basic) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">HRA & Allowances</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.hra + selectedPayslip.breakdown.specialAllowance) }}</span>
-              </div>
-              <div class="flex justify-between py-2 border-t border-slate-200 dark:border-slate-800 font-bold">
-                <span>Total Gross</span>
-                <span class="font-mono text-indigo-600 dark:text-indigo-400">{{ formatCurrency(selectedPayslip.breakdown.grossEarnings) }}</span>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <h3 class="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] pb-2 border-b border-slate-200 dark:border-slate-800">
-                Deductions
-              </h3>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Provident Fund (PF)</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.providentFund) }}</span>
-              </div>
-              <div class="flex justify-between py-1">
-                <span class="text-slate-500">Income Tax (TDS)</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">{{ formatCurrency(selectedPayslip.breakdown.incomeTaxTds) }}</span>
-              </div>
-              <div class="flex justify-between py-2 border-t border-slate-200 dark:border-slate-800 font-bold">
-                <span>Total Deductions</span>
-                <span class="font-mono text-rose-600 dark:text-rose-400">-{{ formatCurrency(selectedPayslip.breakdown.totalDeductions) }}</span>
-              </div>
-            </div>
-          </div>
+          <PayslipLines :payslip="selectedPayslip" />
 
           <div class="p-5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
             <div>

@@ -9,7 +9,7 @@ type Routes = Record<string, unknown>
 
 const MODULES: UserPermission['module'][] = [
   'admin', 'employees', 'onboarding', 'recruitment', 'attendance', 'leaves', 'payroll',
-  'performance', 'learning', 'expenses', 'exit', 'master-data', 'projects',
+  'performance', 'learning', 'expenses', 'exit', 'master-data', 'projects', 'self_service',
 ]
 
 const all = (on: boolean) => ({ view: on, create: on, edit: on, delete: on, approve: on, export: on })
@@ -24,7 +24,11 @@ export const makeUser = (
   grants: Partial<Record<UserPermission['module'], Partial<UserPermission['actions']>>> = {},
 ): AuthUser => {
   const full = role === 'Super Admin' || role === 'HR Manager'
-  const defaults: typeof grants = role === 'Department Manager' ? { employees: { view: true } } : {}
+  // Employee Self-Service is on for every role unless a test switches it off.
+  const defaults: typeof grants = {
+    self_service: { view: true, create: true, edit: true },
+    ...(role === 'Department Manager' ? { employees: { view: true } } : {}),
+  }
   return {
     id: '11',
     employeeId: '11',
@@ -71,6 +75,8 @@ export const fixtures = {
 const defaults: Routes = {
   'GET /notifications': [],
   'GET /notifications/unread_count': { unread_count: 0 },
+  'GET /app/announcements': [],
+  'GET /app/celebrations': [],
   'GET /app/employees': fixtures.employees,
   'GET /app/departments': fixtures.departments,
   'GET /app/branches': fixtures.branches,

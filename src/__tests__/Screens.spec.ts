@@ -219,7 +219,8 @@ describe('Screens backed by the API', () => {
     expect((lastName.element as HTMLInputElement).value).toBe('Rao')
     await lastName.setValue('Menon')
 
-    await wrapper.findAll('button').find((b) => b.text().includes('Review'))!.trigger('click')
+    // The wizard's Review step (not the "Probation Reviews" button on the page).
+    await wrapper.findAll('button').find((b) => b.text().includes('Review') && !b.text().includes('Probation'))!.trigger('click')
     await settle()
     await wrapper.findAll('button').find((b) => b.text().includes('Save changes'))!.trigger('click')
     await settle()
@@ -256,7 +257,7 @@ describe('Screens backed by the API', () => {
     await form.trigger('submit')
     await settle()
 
-    expect(postBody(fetchMock, '/app/remote_work')).toEqual({ fromDate: '2026-11-23', toDate: '2026-11-24', reason: 'Internet installation' })
+    expect(postBody(fetchMock, '/app/remote_work')).toEqual({ fromDate: '2026-11-23', toDate: '2026-11-24', reason: 'Internet installation', kind: 'wfh' })
     expect(wrapper.text()).toContain('shows as WFH in your attendance calendar once approved')
   })
 
@@ -932,5 +933,210 @@ describe('Screens backed by the API', () => {
     } finally {
       confirmSpy.mockRestore()
     }
+  })
+
+  it('lists probation employees and lets HR confirm one', async () => {
+    const record = {
+      employeeId: '7', employeeName: 'Priya Raman', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      joiningDate: '2026-06-01', probationEndDate: '2026-12-01', daysLeft: 4, reportingManagerName: 'Ravi Kumar',
+      canDecide: true, canReview: true,
+      reviews: [{ id: '1', outcome: 'Feedback', reviewerName: 'Ravi Kumar', rating: 4, recommendation: 'Confirm', feedback: 'Great start', createdAt: '2026-11-20T10:00:00Z' }],
+    }
+    const fetchMock = stubBackend({ 'GET /app/probation': [record], 'POST /app/employees/7/probation': { ...record, reviews: [] } })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/probation')
+    expect(wrapper.text()).toContain('Priya Raman')
+    expect(wrapper.text()).toContain('4 days left')
+    expect(wrapper.text()).toContain('Recommends: Confirm')
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Confirm')!.trigger('click')
+    await wrapper.find('form[role="dialog"]').trigger('submit')
+    await settle()
+    expect(postBody(fetchMock, '/app/employees/7/probation')).toMatchObject({ outcome: 'confirm' })
+    expect(wrapper.text()).toContain('Priya Raman is now confirmed')
+  })
+  it('shows an attendance report on the Reports page', async () => {
+    stubBackend({
+      'GET /app/reports/attendance_summary': {
+        title: 'Attendance summary Nov 2026',
+        columns: [{ key: 'employeeName', label: 'Employee' }, { key: 'onDutyDays', label: 'On duty' }, { key: 'lateDays', label: 'Late days' }],
+        rows: [{ employeeName: 'Asha Iyer', onDutyDays: 2, lateDays: 1 }],
+      },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/reports')
+    expect(wrapper.find('[data-report="missing_punches"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Attendance summary Nov 2026')
+    expect(wrapper.text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('On duty')
+  })
+  it('refreshes the data on screen from the top bar', async () => {
+    const fetchMock = stubBackend({ 'GET /app/probation': [] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/probation')
+    const calls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/app/probation')).length
+    const before = calls()
+    await wrapper.find('header [data-refresh]').trigger('click')
+    await settle()
+    expect(calls()).toBeGreaterThan(before)
+  })
+  it('lists exits and runs the full & final settlement from the detail', async () => {
+    const summary = {
+      id: '9', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-11-02', lastWorkingDay: '2026-11-20', daysLeft: 5, status: 'Serving notice',
+      checklistDone: 1, checklistTotal: 5, interviewDone: false,
+    }
+    const detail = {
+      ...summary, reason: 'Relocating', requiredNoticeDays: 30, noticeWaiverDays: 0, noticeShortfallDays: 12,
+      checklist: [{ id: '1', title: 'Knowledge transfer and work handover', category: 'Handover', owner: 'Reporting manager', status: 'Done', canUpdate: true }],
+      letters: [], canManage: true,
+    }
+    const settled = {
+      ...detail, settlementStatus: 'Draft',
+      settlement: {
+        status: 'Draft', earnings: [{ code: 'SALARY', name: 'Salary 01 Nov – 20 Nov 2026 (20 day(s))', amount: 66666.67 }],
+        deductions: [{ code: 'NOTICE_RECOVERY', name: 'Notice shortfall recovery (12 day(s))', amount: 40000 }],
+        totalEarnings: 66666.67, totalDeductions: 40000, netAmount: 26666.67, basis: {},
+      },
+    }
+    const fetchMock = stubBackend({ 'GET /app/exits': [summary], 'GET /app/exits/9': detail, 'POST /app/exits/9/settlement': settled })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/exits')
+    expect(wrapper.text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('5 day(s) left')
+
+    await wrapper.find('[data-exit="9"]').trigger('click')
+    await settle()
+    expect(wrapper.text()).toContain('Shortfall')
+    await wrapper.findAll('button').find((b) => b.text() === 'Calculate settlement')!.trigger('click')
+    await settle()
+    expect(postBody(fetchMock, '/app/exits/9/settlement')).toMatchObject({ extraEarnings: [], extraDeductions: [] })
+    expect(wrapper.text()).toContain('Settlement calculated')
+  })
+  it('searches the document library and saves a letter template', async () => {
+    const row = {
+      id: '31', title: 'Passport', category: 'ID Proof', uploadDate: '2026-11-20', fileSize: '120 KB', status: 'Verified', version: 2,
+      employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', uploadedBy: 'Hema HR',
+    }
+    const fetchMock = stubBackend({
+      'GET /app/documents': { rows: [row], total: 1, page: 1, perPage: 50 },
+      'GET /app/letter_templates': { templates: [], placeholders: [{ key: '{{employee_name}}', label: 'Full name' }] },
+      'POST /app/letter_templates': { id: '1', name: 'Confirmation', kind: 'confirmation', title: 'Confirmation', body: 'x', active: true, updatedAt: '' },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/documents')
+    expect(wrapper.find('[data-doc="31"]').text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('v2')
+
+    await wrapper.findAll('button').find((b) => b.text().includes('Letter Templates'))!.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text().includes('New template'))!.trigger('click')
+    const dialog = wrapper.find('form[aria-label="Letter template"]')
+    await dialog.findAll('input')[0]!.setValue('Confirmation')
+    await dialog.findAll('input')[1]!.setValue('Confirmation of Employment')
+    await dialog.findAll('button').find((b) => b.text() === 'Full name')!.trigger('click')
+    await dialog.trigger('submit')
+    await settle()
+    expect(postBody(fetchMock, '/app/letter_templates')).toMatchObject({ name: 'Confirmation', title: 'Confirmation of Employment', kind: 'confirmation' })
+    expect(postBody(fetchMock, '/app/letter_templates').body).toContain('{{employee_name}}')
+  })
+  it('shows announcements and lets an employee acknowledge a policy', async () => {
+    const policy = { id: '4', title: 'Leave Policy', category: 'HR', versionLabel: '2.0', requiresAcknowledgement: true, active: true,
+      hasFile: true, updatedOn: '2026-11-20', canEdit: false }
+    const fetchMock = stubBackend({
+      'GET /app/announcements': [{ id: '1', title: 'Diwali celebration', body: 'Join us on Friday', category: 'Event', pinned: true,
+        departmentIds: [], postedBy: 'Hema HR', postedOn: '2026-11-20', canEdit: false }],
+      'GET /app/policies': [policy],
+      'POST /app/policies/4/acknowledge': { ...policy, acknowledgedAt: '2026-11-30T10:00:00Z' },
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/updates')
+    expect(wrapper.find('[data-announcement="1"]').text()).toContain('Diwali celebration')
+    expect(wrapper.text()).toContain('1 waiting for your acknowledgement')
+    await wrapper.findAll('button').find((b) => b.text() === 'I have read this')!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/policies/4/acknowledge') && (init as RequestInit).method === 'POST')).toBe(true)
+    expect(wrapper.text()).toContain('You acknowledged “Leave Policy”')
+  })
+  it('shows HR the resignations waiting for a decision on Exit Management', async () => {
+    const pending = {
+      id: '12', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-12-09', proposedLastDay: '2027-01-08', noticeDays: 30, reason: 'Moving abroad', status: 'Pending', canAct: true, canWithdraw: false,
+    }
+    const fetchMock = stubBackend({
+      'GET /app/exits': [],
+      'GET /app/resignations': [pending],
+      'PATCH /app/resignations/12': { ...pending, status: 'Approved', canAct: false, lastWorkingDay: '2027-01-08' },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/exits')
+    const section = wrapper.find('[data-section="resignation-requests"]')
+    expect(section.text()).toContain('Asha Iyer')
+    expect(section.text()).toContain('1 waiting for your decision')
+    expect(wrapper.text()).not.toContain('My Resignation')
+
+    await section.findAll('button').find((b) => b.text().includes('Approve'))!.trigger('click')
+    await settle()
+    // Approvals ask for confirmation in an in-app dialog first.
+    await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/resignations/12') && (init as RequestInit).method === 'PATCH')).toBe(true)
+  })
+  it('hides Employee Self-Service when the role has it switched off', async () => {
+    stubBackend()
+    signIn(makeUser('General Employee', {}, { self_service: { view: false, create: false, edit: false } }))
+    wrapper = await mountAt('/self-service')
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('nav').text()).not.toContain('Employee Self-Service')
+  })
+  it('lists resignations under Attendance → Requests & Approvals', async () => {
+    const pending = {
+      id: '12', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-12-09', proposedLastDay: '2027-01-08', noticeDays: 30, reason: 'Moving abroad', status: 'Pending', canAct: true, canWithdraw: false,
+    }
+    stubBackend({ 'GET /app/resignations': [pending] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/attendance?tab=approvals&sub=resignations')
+    const tab = wrapper.findAll('[role="tab"]').find((t) => t.text().includes('Resignations'))!
+    expect(tab.attributes('aria-selected')).toBe('true')
+    expect(tab.text()).toContain('1')
+    expect(wrapper.find('[data-section="approvals-resignations"]').text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('Open Exit Management')
+  })
+  it('shows every payslip line, including a bonus under its own name', async () => {
+    const slip = {
+      id: '5', payslipNumber: 'PAY-2026-11-AGM-007', employeeId: '11', employeeName: 'Asha Rao', employeeCode: 'AGM-007', department: 'Engineering',
+      designation: 'Engineer', bankAccount: 'HDFC', monthYear: 'November 2026', paidDays: 30, lossOfPayDays: 0, paymentStatus: 'Paid',
+      paymentDate: '2026-12-01', downloadAccessGranted: true,
+      earnings: [{ name: 'Basic', amount: 25000 }, { name: 'Conveyance', amount: 2500 }, { name: 'Diwali bonus', amount: 5000 }],
+      deductions: [{ name: 'Provident Fund (Employee)', amount: 1800 }],
+      breakdown: { basic: 25000, hra: 12500, specialAllowance: 10000, conveyance: 2500, otherEarnings: 5000, providentFund: 1800, professionalTax: 0,
+        incomeTaxTds: 0, medicalInsurance: 0, grossEarnings: 55000, totalDeductions: 1800, netPay: 53200 },
+    }
+    stubBackend({ 'GET /app/payslips': [slip] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/payroll')
+    await wrapper.findAll('button').find((b) => b.text() === 'Inspect')!.trigger('click')
+    await settle()
+    const lines = wrapper.find('[data-payslip-lines]')
+    expect(lines.text()).toContain('Diwali bonus')
+    expect(lines.text()).toContain('Conveyance')
+  })
+  it('shows birthdays and work anniversaries on the dashboard', async () => {
+    const today = new Date()
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const later = new Date(today)
+    later.setDate(later.getDate() + 3)
+    stubBackend({
+      'GET /app/celebrations': [
+        { employeeId: '7', employeeName: 'Asha Iyer', designation: 'Developer', department: 'Engineering', occasion: 'Birthday', date: iso(today), isToday: true },
+        { employeeId: '8', employeeName: 'Ravi Kumar', designation: 'Lead', department: 'Engineering', occasion: 'Work anniversary', date: iso(later), isToday: false, years: 4 },
+      ],
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/')
+    const card = wrapper.find('[data-section="celebrations"]')
+    expect(card.text()).toContain('Asha Iyer')
+    expect(card.text()).toContain('Birthday · today')
+    expect(card.text()).toContain('4 years at the company')
   })
 })

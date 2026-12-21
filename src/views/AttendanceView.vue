@@ -21,7 +21,8 @@ import {
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation, useAppSelector } from '@/redux/vueAdapter'
-import type { Shift, Employee, RegularizationRequest, RemoteWorkRequest } from '@/types/hrms'
+import type { Shift, Employee, RegularizationRequest, RemoteWorkRequest, Resignation } from '@/types/hrms'
+import ResignationPanel from '@/components/requests/ResignationPanel.vue'
 import DepartmentAttendanceRegister from '@/components/attendance/DepartmentAttendanceRegister.vue'
 import AttendanceCalendar from '@/components/attendance/AttendanceCalendar.vue'
 import RegularizationRequests from '@/components/attendance/RegularizationRequests.vue'
@@ -175,9 +176,14 @@ const remoteWaiting = computed(() => (remoteWork.value || []).filter((r) => r.ca
 const regularizationOnlyWaiting = computed(
   () => (regularizations.value || []).filter((r) => r.canAct && r.status === 'Pending').length,
 )
-const regularizationsWaiting = computed(() => regularizationOnlyWaiting.value + remoteWaiting.value)
+// Resignations from the team / company (HR and managers), and those waiting on the user.
+const { data: resignations } = useApiQuery<Resignation[]>(hrmsApi.endpoints.getResignations)
+const othersResignations = computed(() => (resignations.value || []).filter((r) => r.employeeId !== currentUser.value?.employeeId))
+const resignationsWaiting = computed(() => othersResignations.value.filter((r) => r.canAct && r.status === 'Pending').length)
+const showResignations = computed(() => showRegister.value || othersResignations.value.length > 0)
+const regularizationsWaiting = computed(() => regularizationOnlyWaiting.value + remoteWaiting.value + resignationsWaiting.value)
 // Requests & Approvals sub-tabs.
-const approvalTab = ref<'wfh' | 'regularizations'>('wfh')
+const approvalTab = ref<'wfh' | 'regularizations' | 'resignations'>('wfh')
 
 // Requests & Approvals date filter (Super Admin / HR see everyone, managers their team).
 const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -224,15 +230,15 @@ const PRESETS: { id: RangePreset; label: string }[] = [
 const route = useRoute()
 const regularizeDate = computed(() => (typeof route.query.regularize === 'string' ? route.query.regularize : undefined))
 // Bell notifications for approvers link here with ?tab=approvals&sub=wfh|regularizations.
-const wantsApprovals = () => route.query.tab === 'approvals' && showRegister.value
+const wantsApprovals = () => route.query.tab === 'approvals' && (showRegister.value || resignationsWaiting.value > 0)
 const activeTab = ref<'daily' | 'calendar' | 'regularizations' | 'shifts'>(
   wantsApprovals() ? 'regularizations' : regularizeDate.value || !showRegister.value ? 'calendar' : 'daily',
 )
 const applySubTab = () => {
-  if (route.query.sub === 'wfh' || route.query.sub === 'regularizations') approvalTab.value = route.query.sub
+  if (route.query.sub === 'wfh' || route.query.sub === 'regularizations' || route.query.sub === 'resignations') approvalTab.value = route.query.sub
 }
 applySubTab()
-watch(() => [route.query.tab, route.query.sub], () => {
+watch(() => [route.query.tab, route.query.sub, resignationsWaiting.value], () => {
   if (wantsApprovals()) activeTab.value = 'regularizations'
   applySubTab()
 })
@@ -392,7 +398,7 @@ const myShift = computed(() => {
       </button>
 
       <button
-        v-if="showRegularizations"
+        v-if="showRegularizations || resignationsWaiting"
         @click="activeTab = 'regularizations'"
         :class="[
           'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap',
@@ -463,7 +469,8 @@ const myShift = computed(() => {
           v-for="t in [
             { id: 'wfh', label: 'Work From Home', waiting: remoteWaiting },
             { id: 'regularizations', label: 'Regularizations', waiting: regularizationOnlyWaiting },
-          ] as const"
+            ...(showResignations ? [{ id: 'resignations', label: 'Resignations', waiting: resignationsWaiting }] : []),
+          ] as { id: 'wfh' | 'regularizations' | 'resignations'; label: string; waiting: number }[]"
           :key="t.id" type="button" role="tab" :aria-selected="approvalTab === t.id"
           class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors"
           :class="approvalTab === t.id ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'"
@@ -475,7 +482,17 @@ const myShift = computed(() => {
       </div>
 
       <RemoteWorkRequests v-if="approvalTab === 'wfh'" :from="rangeFrom || undefined" :to="rangeTo || undefined" />
-      <RegularizationRequests v-else :from="rangeFrom || undefined" :to="rangeTo || undefined" />
+      <RegularizationRequests v-else-if="approvalTab === 'regularizations'" :from="rangeFrom || undefined" :to="rangeTo || undefined" />
+      <div v-else class="space-y-3" data-section="approvals-resignations">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+          <p class="text-xs text-slate-600 dark:text-slate-300">Approve or reject resignations here. Approved employees move to Exit Management for clearance, settlement and letters.</p>
+          <RouterLink to="/exits" class="self-start sm:self-auto shrink-0 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#1989d9]">
+            Open Exit Management →
+          </RouterLink>
+        </div>
+        <ResignationPanel review-only />
+        <p v-if="!othersResignations.length" class="p-8 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-sm text-slate-500">No resignation requests.</p>
+      </div>
     </div>
     <div v-if="activeTab === 'calendar'">
       <AttendanceCalendar v-if="hasEmployeeProfile" :regularize-date="regularizeDate" />

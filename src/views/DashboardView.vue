@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
@@ -24,6 +25,9 @@ import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import type { HRMSStats, LeaveRequest, AttendanceRecord, Employee } from '@/types/hrms'
+import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+import CelebrationsCard from '@/components/updates/CelebrationsCard.vue'
+const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
 const { user: authUser, can, hasEmployeeProfile } = usePermissions()
@@ -211,6 +215,12 @@ const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
           <p class="text-xs text-rose-500 dark:text-rose-400 mt-1 font-medium">Requires approval</p>
         </div>
       </div>
+    </div>
+
+    <!-- Latest company announcements and this week's celebrations -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <AnnouncementsPanel class="lg:col-span-2" :limit="3" compact @view-all="router.push('/updates')" />
+      <CelebrationsCard />
     </div>
 
     <!-- Main Dashboard Panels: Daily Attendance Register & Leave Management Top 5 -->

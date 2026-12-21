@@ -86,8 +86,10 @@ export interface ApprovalWorkflow {
 export interface EmployeeDocument {
   id: string
   title: string
-  category: 'ID Proof' | 'Educational' | 'Contract' | 'Tax' | 'Certification'
+  category: 'ID Proof' | 'Educational' | 'Contract' | 'Tax' | 'Certification' | 'Letter' | 'NDA' | 'Payslip' | 'BGV Report' | 'Policy' | 'Other' | string
   uploadDate: string
+  /** 1 for the first upload; each replacement adds one. */
+  version?: number
   fileSize: string
   status: 'Verified' | 'Pending' | 'Rejected'
   /** False for metadata-only records with no uploaded file. */
@@ -107,6 +109,55 @@ export interface TransferPromotionRecord {
   previousSalary?: number
   newSalary?: number
   approvedBy: string
+}
+
+export type EmployeeStatus =
+  | 'Active' | 'Confirmed' | 'On Leave' | 'Probation' | 'Notice Period'
+  | 'Offer Released' | 'Pre-Joining'
+  | 'Resigned' | 'Relieved' | 'Terminated' | 'Retired' | 'Inactive'
+
+export interface EducationRecord {
+  degree: string
+  institution?: string
+  fieldOfStudy?: string
+  startYear?: string
+  endYear?: string
+  score?: string
+}
+
+export interface EmploymentRecord {
+  company: string
+  designation?: string
+  fromDate?: string
+  toDate?: string
+  lastCtc?: string
+  reasonForLeaving?: string
+}
+
+export interface ProbationReview {
+  id: string
+  outcome: 'Feedback' | 'Confirmed' | 'Extended'
+  reviewerName: string
+  rating?: number
+  recommendation?: 'Confirm' | 'Extend'
+  feedback?: string
+  newEndDate?: string
+  createdAt: string
+}
+
+export interface ProbationRecord {
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  department: string
+  designation: string
+  joiningDate: string
+  probationEndDate?: string
+  daysLeft?: number
+  reportingManagerName?: string
+  canDecide: boolean
+  canReview: boolean
+  reviews: ProbationReview[]
 }
 
 export interface Employee {
@@ -139,7 +190,7 @@ export interface Employee {
   shift?: string
   approvalWorkflow?: string
   employmentType: 'Full-time' | 'Part-time' | 'Contract' | 'Intern'
-  status: 'Active' | 'On Leave' | 'Terminated' | 'Probation' | 'Notice Period'
+  status: EmployeeStatus
   joiningDate: string
   salary: number
 
@@ -161,6 +212,14 @@ export interface Employee {
   maritalStatus?: string
   addressDetails?: { line?: string; city?: string; state?: string; postalCode?: string; country?: string }
   probationEndDate?: string
+  confirmationDate?: string
+  leavingDate?: string
+  noticePeriodDays?: number
+  permanentAddress?: { line?: string; city?: string; state?: string; postalCode?: string; country?: string }
+  education?: EducationRecord[]
+  previousEmployment?: EmploymentRecord[]
+  /** Currently employed (active, confirmed, probation, notice period). */
+  isCurrent?: boolean
   teamLeadId?: string
   teamLeadName?: string
   panNumber?: string
@@ -265,7 +324,7 @@ export interface AttendanceRecord {
 }
 
 export type AttendanceDayStatus =
-  | 'present' | 'late' | 'half_day' | 'absent' | 'wfh' | 'on_leave' | 'holiday' | 'weekly_off' | 'not_marked' | 'upcoming'
+  | 'present' | 'late' | 'half_day' | 'absent' | 'wfh' | 'on_duty' | 'on_leave' | 'holiday' | 'weekly_off' | 'not_marked' | 'upcoming'
 
 export interface AttendanceRegisterRow {
   employeeId: string
@@ -330,6 +389,30 @@ export interface LeaveTypePolicy {
   description?: string
   /** Yearly quota per salary grade; employees without one get totalAllowedPerYear. */
   gradeQuotas?: { gradeId: string; grade?: string; quota: number }[]
+  /** A supporting document is needed for leave longer than documentAfterDays. */
+  requiresDocument?: boolean
+  documentAfterDays?: number
+  encashable?: boolean
+  /** Per year; empty = no limit. */
+  maxEncashDays?: number | null
+}
+
+export interface LeaveEncashment {
+  id: string
+  employeeId: string
+  employeeName: string
+  leaveType: string
+  year: number
+  days: number
+  perDayAmount: number
+  amount: number
+  reason?: string
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
+  appliedOn: string
+  /** Payroll month that paid it. */
+  paidIn?: string
+  canAct?: boolean
+  canCancel?: boolean
 }
 
 export interface Holiday {
@@ -366,6 +449,8 @@ export interface LeaveRequest {
   reason: string
   status: 'Pending' | 'Approved' | 'Rejected'
   appliedOn: string
+  /** A supporting document was uploaded (GET /app/leave_requests/:id/document). */
+  hasDocument?: boolean
   /** True when the signed-in user can approve/reject the current step. */
   canAct?: boolean
 }
@@ -378,6 +463,8 @@ export interface SalaryBreakdown {
   hra: number
   specialAllowance: number
   conveyance: number
+  /** Bonuses, encashment and other one-off earnings. */
+  otherEarnings?: number
   providentFund: number
   professionalTax: number
   incomeTaxTds: number
@@ -403,6 +490,12 @@ export interface Payslip {
   paymentStatus: 'Paid' | 'Processing' | 'Hold'
   paymentDate: string
   downloadAccessGranted?: boolean
+  /** Every line as calculated by payroll. */
+  earnings?: { name: string; amount: number }[]
+  deductions?: { name: string; amount: number }[]
+  employerContributions?: { name: string; amount: number }[]
+  /** Days before joining / after leaving (counted in lossOfPayDays). */
+  notEmployedDays?: number
 }
 
 // ==========================================
@@ -528,6 +621,9 @@ export interface RemoteWorkRequest {
   fromDate: string
   toDate: string
   days: number
+  /** WFH or On Duty (official work away from the office). */
+  kind?: 'WFH' | 'On Duty'
+  dutyLocation?: string
   reason: string
   status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
   appliedOn: string
@@ -575,6 +671,9 @@ export interface ProjectMember {
   name: string
   designation?: string
   role?: string
+  /** Share of the person's time on this project (1–100). */
+  allocationPercent?: number
+  billable?: boolean
 }
 
 export interface Project {
@@ -629,4 +728,158 @@ export interface TodoInput {
   status?: TodoStatus
   assigneeId?: string
   projectId?: string
+}
+
+/** Generic report from GET /app/reports/:name (also downloadable as CSV). */
+export interface ReportResult {
+  title: string
+  columns: { key: string; label: string }[]
+  rows: Record<string, string | number | null>[]
+  totals?: Record<string, string | number | null>
+}
+
+// ==========================================
+// EXIT MANAGEMENT
+// ==========================================
+export interface SettlementLine { code: string; name: string; amount: number; manual?: boolean }
+
+export interface ExitSummary {
+  id: string
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  department: string
+  designation: string
+  submittedOn: string
+  lastWorkingDay: string
+  daysLeft: number
+  status: 'Serving notice' | 'Exited'
+  checklistDone: number
+  checklistTotal: number
+  interviewDone: boolean
+  settlementStatus?: 'Draft' | 'Approved' | 'Paid'
+}
+
+export interface ExitChecklistEntry {
+  id: string
+  title: string
+  category: 'Handover' | 'Assets' | 'Access' | 'Finance' | 'HR' | 'Other'
+  owner?: string
+  status: 'Pending' | 'Done' | 'Not applicable'
+  notes?: string
+  completedBy?: string
+  completedAt?: string
+  canUpdate: boolean
+}
+
+export interface ExitInterview {
+  primaryReason?: string
+  rating?: number
+  wouldRejoin?: boolean
+  wouldRecommend?: boolean
+  likedMost?: string
+  improve?: string
+  feedback?: string
+  conductedBy?: string
+  conductedOn?: string
+}
+
+export interface ExitDetail extends ExitSummary {
+  reason: string
+  requiredNoticeDays: number
+  noticeWaiverDays: number
+  noticeShortfallDays: number
+  buyoutAmount?: number
+  checklist: ExitChecklistEntry[]
+  interview?: ExitInterview
+  settlement?: {
+    status: 'Draft' | 'Approved' | 'Paid'
+    earnings: SettlementLine[]
+    deductions: SettlementLine[]
+    totalEarnings: number
+    totalDeductions: number
+    netAmount: number
+    basis: Record<string, string | number>
+    remarks?: string
+    approvedBy?: string
+    paidOn?: string
+  }
+  letters: (EmployeeDocument & { kind: 'Relieving' | 'Experience' })[]
+  canManage: boolean
+}
+
+// ==========================================
+// DOCUMENT LIBRARY & LETTERS
+// ==========================================
+export interface LibraryDocument extends EmployeeDocument {
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  department: string
+  uploadedBy?: string
+  expiryDate?: string
+  documentNumber?: string
+}
+
+export interface DocumentHistory {
+  versions: (EmployeeDocument & { uploadedBy?: string; current: boolean })[]
+  events: { id: string; event: string; by: string; version?: number; at: string; remarks?: string }[]
+}
+
+export interface LetterTemplate {
+  id: string
+  name: string
+  kind: 'offer' | 'appointment' | 'confirmation' | 'experience' | 'relieving' | 'warning' | 'other'
+  title: string
+  body: string
+  active: boolean
+  updatedAt: string
+}
+
+// ==========================================
+// COMPANY UPDATES (ESS)
+// ==========================================
+export interface Announcement {
+  id: string
+  title: string
+  body: string
+  category: 'General' | 'HR' | 'Event' | 'Holiday' | 'Policy' | 'Urgent'
+  pinned: boolean
+  departmentIds: string[]
+  expiresOn?: string
+  postedBy: string
+  postedOn: string
+  canEdit: boolean
+}
+
+export interface CompanyPolicy {
+  id: string
+  title: string
+  category: string
+  summary?: string
+  versionLabel: string
+  effectiveFrom?: string
+  requiresAcknowledgement: boolean
+  active: boolean
+  hasFile: boolean
+  acknowledgedAt?: string
+  updatedOn: string
+  canEdit: boolean
+  acknowledgedCount?: number
+  staffCount?: number
+}
+
+export interface Celebration {
+  employeeId: string
+  employeeName: string
+  designation: string
+  department: string
+  avatarUrl?: string
+  occasion: 'Birthday' | 'Work anniversary'
+  /** This year's date of the occasion. */
+  date: string
+  isToday: boolean
+  isMe?: boolean
+  /** Work anniversaries: years completed. */
+  years?: number
 }
