@@ -29,5 +29,8 @@ export function startSessionSync() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void refreshSession()
   })
-  window.setInterval(() => void refreshSession(), REFRESH_EVERY_MS)
+  // Background tabs skip the timer; they refresh on becoming visible instead.
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') void refreshSession()
+  }, REFRESH_EVERY_MS)
 }
