@@ -47,7 +47,9 @@ const { data: workflows } = useApiQuery<ApprovalWorkflow[]>(hrmsApi.endpoints.ge
 const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmployees)
 
 const [updateCompany] = useApiMutation(hrmsApi.endpoints.updateCompany)
-const [addBranch] = useApiMutation(hrmsApi.endpoints.addBranch)
+const [addBranch, { isLoading: isAddingBranch }] = useApiMutation(hrmsApi.endpoints.addBranch)
+const [updateBranch, { isLoading: isUpdatingBranch }] = useApiMutation(hrmsApi.endpoints.updateBranch)
+const [deleteBranch] = useApiMutation(hrmsApi.endpoints.deleteBranch)
 const [updateRolePermission] = useApiMutation(hrmsApi.endpoints.updateRolePermission)
 const [addRole] = useApiMutation(hrmsApi.endpoints.addRole)
 const [addWorkflowLevel] = useApiMutation(hrmsApi.endpoints.addWorkflowLevel)
@@ -228,13 +230,48 @@ const removeDepartment = (dept: Department) => {
   })
 }
 
-// Branch modal state
+// Branch modal state (add, or edit when branchId is set)
 const isBranchModalOpen = ref(false)
+const branchId = ref('')
 const branchName = ref('')
 const branchCode = ref('')
+const branchAddress = ref('')
 const branchCity = ref('')
 const branchCountry = ref('')
 const branchTimezone = ref('')
+const branchIsHq = ref(false)
+const branchError = ref('')
+const isSavingBranch = computed(() => isAddingBranch.value || isUpdatingBranch.value)
+const openBranchModal = (b?: Branch) => {
+  branchError.value = ''
+  branchId.value = b?.id || ''
+  branchName.value = b?.name || ''
+  branchCode.value = b?.code || ''
+  branchAddress.value = b?.address || ''
+  branchCity.value = b?.city || ''
+  branchCountry.value = b?.country || ''
+  branchTimezone.value = b?.timezone || ''
+  branchIsHq.value = !!b?.isHeadquarters
+  isBranchModalOpen.value = true
+}
+// A branch with employees can't be deleted (the server says so); its own holidays go with it.
+const removeBranch = (b: Branch) => {
+  ask({
+    title: 'Delete branch?',
+    message: b.activeEmployees
+      ? `"${b.name}" still has ${b.activeEmployees} employee(s). Move them to another branch first.`
+      : `Delete "${b.name}"? Holidays set only for this branch are deleted too.${b.isHeadquarters ? ' Another branch becomes the headquarters.' : ''}`,
+    confirmLabel: 'Delete branch',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the branch',
+    onConfirm: async () => {
+      const res = await deleteBranch(b.id)
+      if (!res.error) showRoleFeedback(`Branch "${b.name}" deleted`)
+      return res
+    },
+  })
+}
 
 // Role editing state
 const selectedRoleId = ref<string>('')
@@ -335,24 +372,24 @@ const showRoleFeedback = (msg: string) => {
   }, 3500)
 }
 
-const handleCreateBranch = async () => {
-  if (!branchName.value || !branchCode.value) return
-  await addBranch({
-    name: branchName.value,
-    code: branchCode.value,
-    address: '',
-    city: branchCity.value,
-    country: branchCountry.value,
-    isHeadquarters: false,
-    timezone: branchTimezone.value,
-    activeEmployees: 0,
-  })
-  branchName.value = ''
-  branchCode.value = ''
-  branchCity.value = ''
-  branchCountry.value = ''
-  branchTimezone.value = ''
+const handleSaveBranch = async () => {
+  branchError.value = ''
+  if (!branchName.value.trim() || !branchCode.value.trim()) return (branchError.value = 'Branch name and code are required')
+  const body = {
+    name: branchName.value.trim(),
+    code: branchCode.value.trim().toUpperCase(),
+    address: branchAddress.value.trim(),
+    city: branchCity.value.trim(),
+    country: branchCountry.value.trim(),
+    timezone: branchTimezone.value.trim(),
+    isHeadquarters: branchIsHq.value,
+  }
+  const { error } = branchId.value
+    ? await updateBranch({ id: branchId.value, updates: body })
+    : await addBranch({ ...body, activeEmployees: 0 })
+  if (error) return (branchError.value = (error as ApiError).data || 'Could not save the branch')
   isBranchModalOpen.value = false
+  showRoleFeedback(`Branch "${body.name}" saved`)
 }
 
 // Toggle granular permission action
@@ -555,7 +592,7 @@ const handleCreateRole = async () => {
         <h2 class="text-base font-bold text-slate-900 dark:text-white">Active Operational Branches</h2>
         <button
           v-if="canCreateAdmin"
-          @click="isBranchModalOpen = true"
+          @click="openBranchModal()"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1989d9] hover:bg-[#0e6db3] text-white text-xs font-semibold cursor-pointer"
         >
           <Plus class="w-3.5 h-3.5" />
@@ -574,9 +611,17 @@ const handleCreateRole = async () => {
               <span class="px-2 py-0.5 rounded-md font-mono text-xs font-bold bg-[#1989d9]/10 text-[#0e6db3] dark:text-[#38a5e4]">
                 {{ b.code }}
               </span>
-              <span v-if="b.isHeadquarters" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
-                HQ
-              </span>
+              <div class="flex items-center gap-1">
+                <span v-if="b.isHeadquarters" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+                  HQ
+                </span>
+                <button v-if="canEditAdmin" type="button" title="Edit branch" :aria-label="`Edit ${b.name}`" class="p-1.5 rounded-lg text-slate-400 hover:text-[#1989d9] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="openBranchModal(b)">
+                  <Pencil class="w-3.5 h-3.5" />
+                </button>
+                <button v-if="canDeleteAdmin" type="button" title="Delete branch" :aria-label="`Delete ${b.name}`" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="removeBranch(b)">
+                  <Trash2 class="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
             <h3 class="font-bold text-sm text-slate-900 dark:text-white mt-3">{{ b.name }}</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ [b.address, b.city, b.country].filter(Boolean).join(', ') || '—' }}</p>
@@ -1112,7 +1157,7 @@ const handleCreateRole = async () => {
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
     >
       <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">Add Global Branch</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ branchId ? 'Edit Branch' : 'Add Global Branch' }}</h3>
         <div class="space-y-3 text-xs">
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Branch Name</label>
@@ -1121,6 +1166,10 @@ const handleCreateRole = async () => {
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Branch Code</label>
             <input v-model="branchCode" placeholder="e.g. LON-UK" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
+          </div>
+          <div>
+            <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Address</label>
+            <input v-model="branchAddress" placeholder="Street, area" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
           </div>
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">City</label>
@@ -1134,10 +1183,15 @@ const handleCreateRole = async () => {
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Timezone (optional)</label>
             <input v-model="branchTimezone" placeholder="e.g. Asia/Kolkata — leave blank to use the company timezone" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
           </div>
+          <label class="flex items-center gap-2 text-slate-700 dark:text-slate-300 font-medium">
+            <input v-model="branchIsHq" type="checkbox" class="rounded" /> Headquarters
+            <span class="font-normal text-slate-400">(replaces the current headquarters)</span>
+          </label>
+          <p v-if="branchError" class="font-semibold text-rose-600">{{ branchError }}</p>
         </div>
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
           <button @click="isBranchModalOpen = false" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
-          <button @click="handleCreateBranch" class="px-4 py-2 rounded-xl bg-[#1989d9] text-white text-xs font-semibold">Save Branch</button>
+          <button :disabled="isSavingBranch" @click="handleSaveBranch" class="px-4 py-2 rounded-xl bg-[#1989d9] text-white text-xs font-semibold disabled:opacity-50">{{ isSavingBranch ? 'Saving…' : 'Save Branch' }}</button>
         </div>
       </div>
     </div>

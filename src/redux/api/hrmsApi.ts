@@ -117,6 +117,18 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Branches'],
     }),
+    updateBranch: builder.mutation<Branch, { id: string; updates: Partial<Branch> }>({
+      async queryFn({ id, updates }) {
+        return runQuery(() => apiRequest(`/app/branches/${id}`, { method: 'PATCH', body: { updates } }))
+      },
+      invalidatesTags: ['Branches'],
+    }),
+    deleteBranch: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/branches/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Branches', 'Leaves'],
+    }),
     getDepartments: builder.query<Department[], void>({
       async queryFn() {
         return runQuery(() => apiRequest('/app/departments'))
