@@ -43,6 +43,7 @@ const toggle = () => {
 
 const LOOK: Record<string, { icon: typeof Bell; cls: string }> = {
   approval_requested: { icon: ClipboardCheck, cls: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
+  request_submitted: { icon: ClipboardCheck, cls: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300' },
   approval_progress: { icon: Hourglass, cls: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300' },
   approval_approved: { icon: CheckCircle2, cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300' },
   approval_rejected: { icon: XCircle, cls: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300' },
@@ -57,7 +58,8 @@ const look = (n: AppNotification) => LOOK[n.category] || { icon: Bell, cls: 'bg-
 // Where a notification takes you: approvers go to where they approve,
 // requesters to where they track their request.
 const destination = (n: AppNotification): string | null => {
-  const approver = n.category === 'approval_requested'
+  // HR's "new request" notices open the approval screens too.
+  const approver = n.category === 'approval_requested' || n.category === 'request_submitted'
   const projectId = n.data?.project_id
   switch (n.record_type) {
     case 'LeaveRequest': return '/leaves'
