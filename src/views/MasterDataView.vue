@@ -16,6 +16,8 @@ import {
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
 import type { MasterDataItem, MasterDataCategory } from '@/types/mdm'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 const selectedCategory = ref<MasterDataCategory>('employment_type')
 
@@ -60,10 +62,18 @@ const handleToggle = async (id: string) => {
   await toggleStatus(id)
 }
 
-const handleDelete = async (id: string, name: string) => {
-  if (confirm(`Are you sure you want to delete lookup record "${name}"?`)) {
-    await deleteItem(id)
-  }
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const handleDelete = (id: string, name: string) => {
+  ask({
+    title: 'Delete lookup record?',
+    message: `Are you sure you want to delete lookup record "${name}"?`,
+    confirmLabel: 'Delete record',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the lookup record',
+    onConfirm: () => deleteItem(id),
+  })
 }
 </script>
 
@@ -206,5 +216,7 @@ const handleDelete = async (id: string, name: string) => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

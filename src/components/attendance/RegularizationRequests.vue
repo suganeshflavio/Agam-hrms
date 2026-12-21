@@ -4,10 +4,12 @@ import { ArrowRight, CheckCircle2, ClipboardCheck, Inbox, XCircle } from '@lucid
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
-import type { ApiError } from '@/services/apiClient'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import type { RegularizationRequest } from '@/types/hrms'
 import { formatDay } from './time'
 import ListPagination from '@/components/common/ListPagination.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 
 // Attendance regularization requests the user can see: their own, plus their
 // team's (managers) or everyone's (Super Admin / HR). Approve/Reject appears
@@ -45,12 +47,29 @@ const waitingOnMe = computed(() => (requests.value || []).filter((r) => r.canAct
 
 const busyId = ref('')
 const message = ref('')
-const act = async (r: RegularizationRequest, status: 'Approved' | 'Rejected') => {
-  busyId.value = r.id
-  message.value = ''
-  const { error: err } = await decide({ id: r.id, status })
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not update the request' : `Request ${status.toLowerCase()}`
+const { ask, cancel, confirm: confirmAction, dialogProps } = useConfirmDialog()
+const act = (r: RegularizationRequest, status: 'Approved' | 'Rejected') => {
+  const target = r.employeeId === myId.value ? 'your request' : r.employeeName
+  const isApprove = status === 'Approved'
+  ask({
+    title: isApprove ? 'Approve regularization?' : 'Reject regularization?',
+    message: `${isApprove ? 'Approve' : 'Reject'} attendance regularization for ${target} on ${formatDay(r.date)}?`,
+    confirmLabel: isApprove ? 'Approve' : 'Reject',
+    loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
+    tone: isApprove ? 'success' : 'danger',
+    fallbackError: 'Could not update the request',
+    onConfirm: async () => {
+      busyId.value = r.id
+      message.value = ''
+      try {
+        const res = await decide({ id: r.id, status })
+        if (!res.error) message.value = `Request ${status.toLowerCase()}`
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 
 const STATUS: Record<RegularizationRequest['status'], string> = {
@@ -75,7 +94,9 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
           </p>
         </div>
       </div>
-      <div class="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 self-start sm:self-auto shrink-0">
+      <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+      <RefreshButton compact :tags="['Regularizations', 'Attendance']" label="Refresh regularizations" />
+      <div class="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
         <button
           v-for="f in (['Pending', 'All'] as const)" :key="f"
           class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors"
@@ -84,6 +105,7 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
         >
           {{ f }}
         </button>
+      </div>
       </div>
     </div>
 
@@ -137,5 +159,6 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
       </li>
     </ul>
     <ListPagination v-if="list.length > PAGE_SIZE" v-model:page="page" :total="list.length" :page-size="PAGE_SIZE" />
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancel" @confirm="confirmAction" />
   </div>
 </template>

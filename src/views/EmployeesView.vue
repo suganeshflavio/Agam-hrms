@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmployeeAvatar from '@/components/common/EmployeeAvatar.vue'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -19,14 +20,19 @@ import {
   Award,
   ShieldCheck,
   Pencil,
+  LogOut,
+  FolderOpen,
+  BadgeCheck,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
-import { apiRequest, type ApiError } from '@/services/apiClient'
+import { apiRequest } from '@/services/apiClient'
 import type { Employee, Department, Branch } from '@/types/hrms'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 const router = useRouter()
 const { formatMoney } = useMoney()
@@ -88,7 +94,10 @@ const filteredEmployees = computed(() => {
       selectedDepartment.value === 'All' || emp.department === selectedDepartment.value
 
     const matchesStatus =
-      selectedStatus.value === 'All' || emp.status === selectedStatus.value
+      selectedStatus.value === 'All' ||
+      emp.status === selectedStatus.value ||
+      (selectedStatus.value === 'Current' && emp.isCurrent !== false) ||
+      (selectedStatus.value === 'Separated' && emp.isCurrent === false && !['Offer Released', 'Pre-Joining'].includes(emp.status))
 
     const matchesBranch =
       selectedBranch.value === 'All' || emp.branch === selectedBranch.value
@@ -100,28 +109,33 @@ const filteredEmployees = computed(() => {
 // Password reset needs user-management rights (HR Administration -> Write)
 const canManageAccounts = computed(() => can('admin', 'create'))
 const resetResult = ref<{ name: string; email: string; password: string; emailSent: boolean } | null>(null)
-const resetError = ref('')
 const resettingId = ref<string | null>(null)
 const copied = ref(false)
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
 
-const handleResetPassword = async (emp: Employee) => {
+const handleResetPassword = (emp: Employee) => {
   const name = `${emp.firstName} ${emp.lastName}`
-  if (!confirm(`Reset the password for ${name}?\n\nA new temporary password will be emailed to them and shown to you once. Their current password stops working immediately.`)) return
-  resetError.value = ''
-  resettingId.value = emp.id
-  try {
-    const res = await apiRequest<{ email: string; emailSent: boolean; temporaryPassword: string }>(
-      `/app/employees/${emp.id}/account/resend`,
-      { method: 'POST' },
-    )
-    copied.value = false
-    resetResult.value = { name, email: res.email, password: res.temporaryPassword, emailSent: res.emailSent }
-  } catch (err) {
-    resetError.value = (err as ApiError).data || 'Password could not be reset'
-    setTimeout(() => (resetError.value = ''), 5000)
-  } finally {
-    resettingId.value = null
-  }
+  ask({
+    title: 'Reset password?',
+    message: `Reset the password for ${name}? A new temporary password will be emailed to them and shown to you once. Their current password stops working immediately.`,
+    confirmLabel: 'Reset password',
+    loadingLabel: 'Resetting…',
+    tone: 'primary',
+    fallbackError: 'Password could not be reset',
+    onConfirm: async () => {
+      resettingId.value = emp.id
+      try {
+        const res = await apiRequest<{ email: string; emailSent: boolean; temporaryPassword: string }>(
+          `/app/employees/${emp.id}/account/resend`,
+          { method: 'POST' },
+        )
+        copied.value = false
+        resetResult.value = { name, email: res.email, password: res.temporaryPassword, emailSent: res.emailSent }
+      } finally {
+        resettingId.value = null
+      }
+    },
+  })
 }
 
 const copyPassword = async () => {
@@ -134,10 +148,16 @@ const copyPassword = async () => {
   }
 }
 
-const handleDelete = async (id: string, name: string) => {
-  if (confirm(`Are you sure you want to delete ${name}?`)) {
-    await deleteEmployee(id)
-  }
+const handleDelete = (id: string, name: string) => {
+  ask({
+    title: 'Remove employee?',
+    message: `Are you sure you want to delete ${name}?`,
+    confirmLabel: 'Delete employee',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the employee',
+    onConfirm: () => deleteEmployee(id),
+  })
 }
 
 const exportToCsv = () => {
@@ -201,6 +221,31 @@ const exportToCsv = () => {
           <Building class="w-3.5 h-3.5" />
           <span>My Team Only</span>
         </span>
+
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          @click="router.push('/probation')"
+        >
+          <BadgeCheck class="w-3.5 h-3.5" />
+          <span>Probation Reviews</span>
+        </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          @click="router.push('/documents')"
+        >
+          <FolderOpen class="w-3.5 h-3.5" />
+          <span>Document Library</span>
+        </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          @click="router.push('/exits')"
+        >
+          <LogOut class="w-3.5 h-3.5" />
+          <span>Exit Management</span>
+        </button>
 
         <button
           v-if="can('employees', 'export')"
@@ -271,10 +316,19 @@ const exportToCsv = () => {
           class="px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-hidden"
         >
           <option value="All">All Statuses</option>
+          <option value="Current">Current employees</option>
           <option value="Active">Active</option>
+          <option value="Confirmed">Confirmed</option>
           <option value="On Leave">On Leave</option>
           <option value="Probation">Probation</option>
+          <option value="Notice Period">Notice Period</option>
+          <option value="Offer Released">Offer Released</option>
+          <option value="Pre-Joining">Pre-Joining</option>
+          <option value="Separated">Separated (all)</option>
+          <option value="Resigned">Resigned</option>
+          <option value="Relieved">Relieved</option>
           <option value="Terminated">Terminated</option>
+          <option value="Inactive">Inactive</option>
         </select>
       </div>
     </div>
@@ -314,12 +368,9 @@ const exportToCsv = () => {
             >
               <td class="py-4 px-6">
                 <div class="flex items-center gap-3">
-                  <div
-                    @click="router.push(`/employees/${emp.id}`)"
-                    class="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 text-white flex items-center justify-center font-bold text-xs shrink-0 cursor-pointer hover:scale-105 transition-transform"
-                  >
-                    {{ (emp.firstName || '').charAt(0) }}{{ (emp.lastName || '').charAt(0) }}
-                  </div>
+                  <button type="button" class="shrink-0 cursor-pointer hover:scale-105 transition-transform" @click="router.push(`/employees/${emp.id}`)">
+                    <EmployeeAvatar :url="emp.avatarUrl" :name="`${emp.firstName} ${emp.lastName}`" size="w-9 h-9 text-xs" />
+                  </button>
                   <div>
                     <button
                       @click="router.push(`/employees/${emp.id}`)"
@@ -346,11 +397,11 @@ const exportToCsv = () => {
                 <span
                   :class="[
                     'px-2.5 py-1 rounded-md text-xs font-semibold',
-                    emp.status === 'Active'
+                    ['Active', 'Confirmed'].includes(emp.status)
                       ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
                       : emp.status === 'On Leave'
                       ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
-                      : emp.status === 'Probation'
+                      : ['Probation', 'Notice Period', 'Offer Released', 'Pre-Joining'].includes(emp.status)
                       ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
                       : 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400'
                   ]"
@@ -403,11 +454,6 @@ const exportToCsv = () => {
       </div>
     </div>
 
-    <!-- Password reset error -->
-    <div v-if="resetError" class="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl bg-rose-600 text-white text-sm shadow-lg" role="alert">
-      {{ resetError }}
-    </div>
-
     <!-- Password reset result: the temporary password is shown once -->
     <div v-if="resetResult" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
@@ -445,5 +491,6 @@ const exportToCsv = () => {
       v-if="editingEmployee" :employee="editingEmployee"
       @close="editingEmployee = null" @saved="onEmployeeSaved"
     />
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

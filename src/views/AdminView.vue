@@ -25,6 +25,8 @@ import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Empl
 import type { ApiError } from '@/services/apiClient'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { refreshSession } from '@/services/sessionSync'
 
 const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments'>('company')
@@ -83,7 +85,7 @@ const companyFields: { key: keyof CompanyInfo; label: string; placeholder?: stri
 ]
 const startEditCompany = () => {
   companyError.value = ''
-  companyForm.value = { ...(company.value || {}) }
+  companyForm.value = { ...company.value }
   isEditingCompany.value = true
 }
 const saveCompany = async () => {
@@ -129,11 +131,22 @@ const toggleWorkflowStatus = async (wf: ApprovalWorkflow) => {
   if (error) return showAdminError(error)
   showRoleFeedback(`${wf.workflowName} is now ${status === 'Active' ? 'active' : 'a draft'}`)
 }
-const removeWorkflow = async (wf: ApprovalWorkflow) => {
-  if (!confirm(`Delete the "${wf.workflowName}" workflow? Requests will use the default approval route.`)) return
-  const { error } = await deleteWorkflow(wf.id)
-  if (error) return showAdminError(error)
-  showRoleFeedback(`Workflow "${wf.workflowName}" deleted`)
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const removeWorkflow = (wf: ApprovalWorkflow) => {
+  ask({
+    title: 'Delete workflow?',
+    message: `Delete the "${wf.workflowName}" workflow? Requests will use the default approval route.`,
+    confirmLabel: 'Delete workflow',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the workflow',
+    onConfirm: async () => {
+      const res = await deleteWorkflow(wf.id)
+      if (!res.error) showRoleFeedback(`Workflow "${wf.workflowName}" deleted`)
+      return res
+    },
+  })
 }
 
 // ---- Salary grades (create / edit / delete)
@@ -160,11 +173,20 @@ const saveGrade = async () => {
   isGradeModalOpen.value = false
   showRoleFeedback(`Salary grade "${body.name}" saved`)
 }
-const removeGrade = async (grade: Grade) => {
-  if (!confirm(`Delete salary grade "${grade.name}"?`)) return
-  const { error } = await deleteGrade(grade.id)
-  if (error) return showAdminError(error)
-  showRoleFeedback(`Salary grade "${grade.name}" deleted`)
+const removeGrade = (grade: Grade) => {
+  ask({
+    title: 'Delete salary grade?',
+    message: `Delete salary grade "${grade.name}"?`,
+    confirmLabel: 'Delete grade',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the salary grade',
+    onConfirm: async () => {
+      const res = await deleteGrade(grade.id)
+      if (!res.error) showRoleFeedback(`Salary grade "${grade.name}" deleted`)
+      return res
+    },
+  })
 }
 
 // ---- Departments (create / edit / delete)
@@ -172,7 +194,7 @@ const isDeptModalOpen = ref(false)
 const deptForm = ref({ id: '', name: '', code: '', head: '', budget: 0 })
 const deptFormError = ref('')
 const headOptions = computed(() =>
-  (employees.value || []).filter((e) => e.status !== 'Terminated').map((e) => `${e.firstName} ${e.lastName}`),
+  (employees.value || []).filter((e) => e.isCurrent !== false).map((e) => `${e.firstName} ${e.lastName}`),
 )
 const openDeptModal = (dept?: Department) => {
   deptFormError.value = ''
@@ -190,11 +212,20 @@ const saveDepartment = async () => {
   isDeptModalOpen.value = false
   showRoleFeedback(`Department "${body.name}" saved`)
 }
-const removeDepartment = async (dept: Department) => {
-  if (!confirm(`Delete department "${dept.name}"?`)) return
-  const { error } = await deleteDepartment(dept.id)
-  if (error) return showAdminError(error)
-  showRoleFeedback(`Department "${dept.name}" deleted`)
+const removeDepartment = (dept: Department) => {
+  ask({
+    title: 'Delete department?',
+    message: `Delete department "${dept.name}"?`,
+    confirmLabel: 'Delete department',
+    loadingLabel: 'Deleting…',
+    tone: 'danger',
+    fallbackError: 'Could not delete the department',
+    onConfirm: async () => {
+      const res = await deleteDepartment(dept.id)
+      if (!res.error) showRoleFeedback(`Department "${dept.name}" deleted`)
+      return res
+    },
+  })
 }
 
 // Branch modal state
@@ -281,11 +312,20 @@ const handleSaveLevel = async () => {
   isLevelModalOpen.value = false
 }
 
-const handleDeleteLevel = async (wf: ApprovalWorkflow, levelNumber: number) => {
-  if (confirm(`Are you sure you want to remove Level ${levelNumber} from ${wf.workflowName}?`)) {
-    await deleteWorkflowLevel({ workflowId: wf.id, levelNumber })
-    showRoleFeedback(`Level ${levelNumber} removed from ${wf.workflowName}.`)
-  }
+const handleDeleteLevel = (wf: ApprovalWorkflow, levelNumber: number) => {
+  ask({
+    title: 'Remove approval level?',
+    message: `Are you sure you want to remove Level ${levelNumber} from ${wf.workflowName}?`,
+    confirmLabel: 'Remove level',
+    loadingLabel: 'Removing…',
+    tone: 'danger',
+    fallbackError: 'Could not remove the approval level',
+    onConfirm: async () => {
+      const res = await deleteWorkflowLevel({ workflowId: wf.id, levelNumber })
+      if (!res.error) showRoleFeedback(`Level ${levelNumber} removed from ${wf.workflowName}.`)
+      return res
+    },
+  })
 }
 
 const showRoleFeedback = (msg: string) => {
@@ -344,7 +384,8 @@ const handleTogglePermission = async (
 const handleCreateRole = async () => {
   if (!newRoleName.value) return
   if (!canEditAdmin.value) return
-  // The five modules of Roles & Permissions, read-only to start.
+  // Modules of Roles & Permissions, read-only to start; Employee Self-Service
+  // (own attendance, leave, payslips and requests) starts fully on.
   const standardModules = ['HR Administration', 'Employee Onboarding', 'Attendance', 'Leave Management', 'Payroll & Tax']
 
   const { error } = await addRole({
@@ -357,7 +398,7 @@ const handleCreateRole = async () => {
       write: false,
       delete: false,
       approve: false,
-    })),
+    })).concat([{ module: 'Employee Self-Service', read: true, write: true, delete: false, approve: false }]),
   })
 
   if (error) return showAdminError(error)
@@ -681,6 +722,9 @@ const handleCreateRole = async () => {
               >
                 <td class="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-200">
                   {{ perm.module }}
+                  <p v-if="perm.module === 'Employee Self-Service'" class="text-[10px] font-normal text-slate-400 mt-0.5">
+                    Read: own profile, attendance, leave, payslips · Write: punch, leave / WFH / regularization / resignation requests
+                  </p>
                 </td>
 
                 <!-- Read Action Checkbox -->
@@ -709,8 +753,9 @@ const handleCreateRole = async () => {
                   </label>
                 </td>
 
-                <!-- Delete Action Checkbox -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- Delete Action Checkbox (not used by Employee Self-Service) -->
+                <td v-if="perm.module === 'Employee Self-Service'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
+                <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
                       type="checkbox"
@@ -722,8 +767,9 @@ const handleCreateRole = async () => {
                   </label>
                 </td>
 
-                <!-- Approve Action Checkbox -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- Approve Action Checkbox (not used by Employee Self-Service) -->
+                <td v-if="perm.module === 'Employee Self-Service'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
+                <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
                       type="checkbox"
@@ -1180,5 +1226,7 @@ const handleCreateRole = async () => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

@@ -6,6 +6,7 @@ import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation } from '@/redux/vueAdapter'
 import type { ApiError } from '@/services/apiClient'
 import type { Todo, TodoStatus } from '@/types/hrms'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { formatDay } from '@/components/attendance/time'
 
 // One task in full: description, status buttons, and edit / delete when allowed.
@@ -17,6 +18,8 @@ const [updateTodo, { isLoading: updating }] = useApiMutation(hrmsApi.endpoints.u
 const [deleteTodo, { isLoading: deleting }] = useApiMutation(hrmsApi.endpoints.deleteTodo)
 const status = ref<TodoStatus>(props.todo.status)
 const error = ref('')
+const confirmDelete = ref(false)
+const deleteError = ref('')
 
 const STATUSES: { value: TodoStatus; icon: typeof Circle; on: string }[] = [
   { value: 'To do', icon: Circle, on: 'bg-slate-700 text-white border-slate-700 dark:bg-slate-200 dark:text-slate-900' },
@@ -38,10 +41,20 @@ const setStatus = async (next: TodoStatus) => {
   status.value = next
   emit('changed', `Moved to ${next}`)
 }
+const requestRemove = () => {
+  deleteError.value = ''
+  confirmDelete.value = true
+}
+const cancelRemove = () => {
+  if (deleting.value) return
+  confirmDelete.value = false
+  deleteError.value = ''
+}
 const remove = async () => {
-  if (!confirm(`Delete "${props.todo.title}"?`)) return
+  deleteError.value = ''
   const { error: err } = await deleteTodo(props.todo.id)
-  if (err) return (error.value = (err as ApiError).data || 'Could not delete the task')
+  if (err) return (deleteError.value = (err as ApiError).data || 'Could not delete the task')
+  confirmDelete.value = false
   emit('changed', 'Task deleted')
   emit('close')
 }
@@ -111,7 +124,7 @@ const remove = async () => {
       <p v-if="error" class="text-xs font-semibold text-rose-600">{{ error }}</p>
 
       <div v-if="todo.canEdit" class="flex gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" :disabled="busy" class="mt-4 flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 dark:border-slate-700 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50 cursor-pointer" @click="remove">
+        <button type="button" :disabled="busy" class="mt-4 flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 dark:border-slate-700 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50 cursor-pointer" @click="requestRemove">
           <Trash2 class="w-4 h-4" /> Delete
         </button>
         <button type="button" :disabled="busy" class="mt-4 flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] disabled:opacity-50 cursor-pointer" @click="emit('edit', todo); emit('close')">
@@ -119,5 +132,16 @@ const remove = async () => {
         </button>
       </div>
     </div>
+
+    <ConfirmDialog
+      :open="confirmDelete"
+      title="Delete task?"
+      :message="`Delete &quot;${todo.title}&quot;?`"
+      :confirm-label="deleting ? 'Deleting…' : 'Delete task'"
+      :loading="deleting"
+      :error="deleteError"
+      @cancel="cancelRemove"
+      @confirm="remove"
+    />
   </div>
 </template>

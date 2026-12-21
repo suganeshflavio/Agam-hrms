@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, CheckCheck, CheckCircle2, ClipboardCheck, FolderKanban, Hourglass, ListTodo, XCircle } from '@lucide/vue'
+import { BadgeCheck, Bell, CheckCheck, CheckCircle2, ClipboardCheck, Clock, FolderKanban, Hourglass, ListTodo, PartyPopper, XCircle } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 import { store } from '@/redux/store'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import type { AppNotification } from '@/types/notifications'
@@ -42,10 +43,14 @@ const toggle = () => {
 
 const LOOK: Record<string, { icon: typeof Bell; cls: string }> = {
   approval_requested: { icon: ClipboardCheck, cls: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
+  request_submitted: { icon: ClipboardCheck, cls: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300' },
   approval_progress: { icon: Hourglass, cls: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300' },
   approval_approved: { icon: CheckCircle2, cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300' },
   approval_rejected: { icon: XCircle, cls: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300' },
   todo: { icon: ListTodo, cls: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300' },
+  probation: { icon: BadgeCheck, cls: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
+  celebration: { icon: PartyPopper, cls: 'bg-pink-50 text-pink-600 dark:bg-pink-950/50 dark:text-pink-300' },
+  attendance: { icon: Clock, cls: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300' },
   project: { icon: FolderKanban, cls: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300' },
 }
 const look = (n: AppNotification) => LOOK[n.category] || { icon: Bell, cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300' }
@@ -53,17 +58,25 @@ const look = (n: AppNotification) => LOOK[n.category] || { icon: Bell, cls: 'bg-
 // Where a notification takes you: approvers go to where they approve,
 // requesters to where they track their request.
 const destination = (n: AppNotification): string | null => {
-  const approver = n.category === 'approval_requested'
+  // HR's "new request" notices open the approval screens too.
+  const approver = n.category === 'approval_requested' || n.category === 'request_submitted'
   const projectId = n.data?.project_id
   switch (n.record_type) {
     case 'LeaveRequest': return '/leaves'
     case 'RemoteWorkRequest': return approver ? '/attendance?tab=approvals&sub=wfh' : '/self-service?tab=wfh'
     case 'AttendanceCorrection': return approver ? '/attendance?tab=approvals&sub=regularizations' : '/attendance'
-    case 'Resignation': return '/self-service?tab=resignation'
+    case 'Resignation':
+      if (n.category === 'exit') return `/exits?id=${n.record_id}`
+      return approver ? '/attendance?tab=approvals&sub=resignations' : '/self-service?tab=resignation'
     case 'ProfileChangeRequest': return '/self-service'
     case 'PayrollRun': return '/payroll'
     case 'Project': return `/projects/${n.record_id}`
     case 'Todo': return '/todos'
+    case 'EmployeeDocument': return '/self-service'
+    case 'Announcement': return '/updates'
+    case 'CompanyPolicy': return '/updates'
+    case 'AttendanceRecord': return '/attendance'
+    case 'Employee': return n.category === 'probation' ? '/probation' : null
   }
   if (n.category === 'todo') return projectId ? `/projects/${projectId}` : '/todos'
   return null
@@ -111,6 +124,8 @@ const ago = (iso: string) => {
         <p class="text-sm font-bold text-slate-900 dark:text-white">
           Notifications <span v-if="unreadCount" class="ml-1 text-xs font-semibold text-rose-500">{{ unreadCount }} new</span>
         </p>
+        <div class="flex items-center gap-2">
+        <RefreshButton compact :tags="['Notifications']" label="Refresh notifications" />
         <button
           v-if="unreadCount" type="button" :disabled="markingAll"
           class="flex items-center gap-1 text-xs font-bold text-[#1989d9] hover:underline disabled:opacity-50 cursor-pointer"
@@ -118,6 +133,7 @@ const ago = (iso: string) => {
         >
           <CheckCheck class="w-3.5 h-3.5" /> Mark all read
         </button>
+        </div>
       </div>
 
       <div class="max-h-[70vh] sm:max-h-[28rem] overflow-y-auto">

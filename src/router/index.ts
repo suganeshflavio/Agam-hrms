@@ -89,6 +89,36 @@ const router = createRouter({
       meta: { requiresAuth: true, permission: 'employees' },
     },
     {
+      path: '/reports',
+      name: 'reports',
+      component: () => import('@/views/ReportsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/updates',
+      name: 'updates',
+      component: () => import('@/views/UpdatesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/documents',
+      name: 'documents',
+      component: () => import('@/views/DocumentsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/exits',
+      name: 'exits',
+      component: () => import('@/views/ExitsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/probation',
+      name: 'probation',
+      component: () => import('@/views/ProbationView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/attendance',
       name: 'attendance',
       component: AttendanceView,
@@ -110,7 +140,7 @@ const router = createRouter({
       path: '/self-service',
       name: 'self-service',
       component: SelfServiceView,
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, permission: 'self_service' },
     },
     {
       path: '/todos',

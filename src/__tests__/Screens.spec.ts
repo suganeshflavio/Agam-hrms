@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import App from '../App.vue'
+import MasterDataView from '../views/MasterDataView.vue'
 import router from '../router'
 import { makeUser, signIn, signOut, stubBackend } from './support/backend'
 
@@ -218,7 +219,8 @@ describe('Screens backed by the API', () => {
     expect((lastName.element as HTMLInputElement).value).toBe('Rao')
     await lastName.setValue('Menon')
 
-    await wrapper.findAll('button').find((b) => b.text().includes('Review'))!.trigger('click')
+    // The wizard's Review step (not the "Probation Reviews" button on the page).
+    await wrapper.findAll('button').find((b) => b.text().includes('Review') && !b.text().includes('Probation'))!.trigger('click')
     await settle()
     await wrapper.findAll('button').find((b) => b.text().includes('Save changes'))!.trigger('click')
     await settle()
@@ -255,7 +257,7 @@ describe('Screens backed by the API', () => {
     await form.trigger('submit')
     await settle()
 
-    expect(postBody(fetchMock, '/app/remote_work')).toEqual({ fromDate: '2026-11-23', toDate: '2026-11-24', reason: 'Internet installation' })
+    expect(postBody(fetchMock, '/app/remote_work')).toEqual({ fromDate: '2026-11-23', toDate: '2026-11-24', reason: 'Internet installation', kind: 'wfh' })
     expect(wrapper.text()).toContain('shows as WFH in your attendance calendar once approved')
   })
 
@@ -458,6 +460,182 @@ describe('Screens backed by the API', () => {
     expect(postBody(fetchMock, '/app/todos')).toMatchObject({ title: 'Write tests', projectId: '7', status: 'To do' })
   })
 
+  const stubStatefulTodos = (tasks: ReturnType<typeof todo>[], options: { failWith?: string } = {}) => {
+    const baseFetch = stubBackend({
+      'GET /app/projects': [project()],
+      'GET /app/projects/7': project(),
+    })
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/, '')
+      const method = (init?.method || 'GET').toUpperCase()
+      if (method === 'GET' && path === '/app/todos') {
+        return json({ status: 'success', data: tasks.map((t) => ({ ...t })) })
+      }
+      const match = path.match(/^\/app\/todos\/(.+)$/)
+      if (method === 'PATCH' && match) {
+        if (options.failWith) return json({ status: 'error', message: options.failWith }, 403)
+        const body = JSON.parse(String(init?.body || '{}'))
+        const idx = tasks.findIndex((t) => t.id === match[1])
+        if (idx >= 0) {
+          tasks[idx] = { ...tasks[idx]!, status: body.updates.status, overdue: body.updates.status === 'Done' ? false : tasks[idx]!.overdue }
+          return json({ status: 'success', data: { ...tasks[idx] } })
+        }
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const dragTaskToColumn = async (taskId: string, column: string) => {
+    await wrapper!.find(`[data-task="${taskId}"]`).trigger('dragstart')
+    const col = wrapper!.find(`[data-column="${column}"]`)
+    await col.trigger('dragenter')
+    await col.trigger('dragover')
+    return col
+  }
+
+  it('moves tasks between columns via drag and drop on project and My Tasks boards', async () => {
+    const fetchMock = stubStatefulTodos([
+      todo({ id: '5', title: 'Design payslip PDF', projectId: '7', projectName: 'Payroll Revamp', status: 'To do', canChangeStatus: true }),
+      todo({ id: '6', title: 'Locked task', projectId: '7', projectName: 'Payroll Revamp', status: 'In progress', canChangeStatus: false }),
+    ])
+
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/projects/7')
+
+    // Read-only card is not draggable; movable card shows drag handle
+    expect(wrapper.find('[data-task="6"]').attributes('draggable')).toBe('false')
+    expect(wrapper.find('[data-task="6"] [data-drag-handle]').exists()).toBe(false)
+    expect(wrapper.find('[data-task="5"]').attributes('draggable')).toBe('true')
+    expect(wrapper.find('[data-task="5"] [data-drag-handle]').exists()).toBe(true)
+
+    // Drag task 5 from To do -> Done
+    const doneCol = await dragTaskToColumn('5', 'Done')
+    expect(doneCol.text()).toContain('Drop to move to Done')
+    await doneCol.trigger('drop')
+    // Optimistically moved before settle completes
+    expect(wrapper.find('[data-column="Done"]').text()).toContain('Design payslip PDF')
+    await settle()
+
+    const patchCalls = () =>
+      fetchMock.mock.calls.filter(([url, init]) => String(url).includes('/app/todos/') && (init as RequestInit)?.method === 'PATCH')
+    expect(patchCalls()).toHaveLength(1)
+    expect(JSON.parse(String((patchCalls()[0]![1] as RequestInit).body))).toEqual({ updates: { status: 'Done' } })
+    expect(wrapper.text()).toContain('Moved to Done')
+    expect(wrapper.find('[data-column="Done"]').text()).toContain('Design payslip PDF')
+
+    // Dropping onto the same column or dragging a locked task does not trigger a PATCH
+    const sameCol = await dragTaskToColumn('5', 'Done')
+    expect(sameCol.text()).not.toContain('Drop to move to Done')
+    await sameCol.trigger('drop')
+    const lockedDrop = await dragTaskToColumn('6', 'Done')
+    await lockedDrop.trigger('drop')
+    await settle()
+    expect(patchCalls()).toHaveLength(1)
+
+    // Works on My Tasks (/todos) as well: move task 5 back to In progress via drag, then To do via touch handle
+    await router.push('/todos')
+    await settle()
+    const inProgressCol = await dragTaskToColumn('5', 'In progress')
+    await inProgressCol.trigger('drop')
+    await settle()
+    expect(patchCalls()).toHaveLength(2)
+    expect(JSON.parse(String((patchCalls()[1]![1] as RequestInit).body))).toEqual({ updates: { status: 'In progress' } })
+    expect(wrapper.find('[data-column="In progress"]').text()).toContain('Design payslip PDF')
+
+    const prevElementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => wrapper!.find('[data-column="To do"]').element
+    try {
+      const handle = wrapper!.find('[data-task="5"] [data-drag-handle]')
+      await handle.trigger('touchstart', { touches: [{ clientX: 10, clientY: 10 }] })
+      await handle.trigger('touchmove', { touches: [{ clientX: 50, clientY: 10 }] })
+      await handle.trigger('touchend')
+      await settle()
+    } finally {
+      document.elementFromPoint = prevElementFromPoint
+    }
+    expect(patchCalls()).toHaveLength(3)
+    expect(JSON.parse(String((patchCalls()[2]![1] as RequestInit).body))).toEqual({ updates: { status: 'To do' } })
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Design payslip PDF')
+  })
+
+  it('reverts a dragged task and shows an error when updating status fails', async () => {
+    stubStatefulTodos([todo()], { failWith: 'Permission denied' })
+
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/todos')
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Prepare attendance report')
+
+    const doneCol = await dragTaskToColumn('1', 'Done')
+    await doneCol.trigger('drop')
+    // Optimistically moved while request is in flight
+    expect(wrapper.find('[data-column="Done"]').text()).toContain('Prepare attendance report')
+
+    await settle()
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Prepare attendance report')
+    expect(wrapper.find('[data-column="Done"]').text()).not.toContain('Prepare attendance report')
+    expect(wrapper.find('[role="alert"]').text()).toContain('Permission denied')
+  })
+
+  it('uses an in-UI dialog instead of browser confirm when removing members, tasks, or projects', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    try {
+      const fetchMock = stubBackend({
+        'GET /app/projects': [project({ canManage: true })],
+        'GET /app/projects/7': project({ canManage: true }),
+        'GET /app/todos': [todo({ id: '5', title: 'Design payslip PDF', projectId: '7', projectName: 'Payroll Revamp', canEdit: true })],
+        'DELETE /app/projects/7/members/11': project({ canManage: true, members: [] }),
+        'DELETE /app/todos/5': true,
+        'DELETE /app/projects/7': true,
+      })
+      signIn(makeUser('Super Admin'))
+      wrapper = await mountAt('/projects/7')
+
+      // 1. Remove member: opens in-UI alertdialog; Cancel keeps member; Confirm removes them
+      await wrapper.find('button[title="Remove from project"]').trigger('click')
+      await settle()
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Remove Asha Rao from the project?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Cancel')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/members/11') && (init as RequestInit)?.method === 'DELETE')).toBe(false)
+
+      await wrapper.find('button[title="Remove from project"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Remove member'))!.trigger('click')
+      await settle()
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/projects/7/members/11') && (init as RequestInit)?.method === 'DELETE')).toBe(true)
+      expect(wrapper.text()).toContain('Asha Rao removed from project')
+
+      // 2. Delete task inside TaskDetailModal: uses in-UI alertdialog
+      await wrapper.find('[data-task="5"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="dialog"]').findAll('button').find((b) => b.text().trim() === 'Delete')!.trigger('click')
+      await settle()
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Delete "Design payslip PDF"?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete task'))!.trigger('click')
+      await settle()
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/todos/5') && (init as RequestInit)?.method === 'DELETE')).toBe(true)
+
+      // 3. Delete project: uses in-UI alertdialog
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')!.trigger('click')
+      await settle()
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Delete the project "Payroll Revamp" and all its tasks?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete project'))!.trigger('click')
+      await settle()
+      expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/projects/7') && (init as RequestInit)?.method === 'DELETE')).toBe(true)
+      expect(router.currentRoute.value.path).toBe('/projects')
+    } finally {
+      confirmSpy.mockRestore()
+    }
+  })
+
   it('sets a leave policy quota per salary grade', async () => {
     const fetchMock = stubBackend({
       'GET /app/grades': [{ id: '1', name: 'L1 Junior', level: 1 }, { id: '2', name: 'L2 Senior', level: 2 }],
@@ -527,5 +705,438 @@ describe('Screens backed by the API', () => {
     wrapper = await mountAt('/leaves')
     expect(wrapper.text()).not.toContain('Add Leave Policy')
     expect(wrapper.text()).not.toContain('Add Holiday')
+  })
+
+  it('requires in-UI confirmation before approve or reject actions across the app', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    try {
+      const fetchMock = stubBackend({
+        'GET /app/leave_requests': [
+          {
+            id: '41', employeeId: '12', employeeName: 'Ravi Kumar', department: 'Finance',
+            leaveType: 'Casual', startDate: '2026-12-10', endDate: '2026-12-10', daysCount: 1,
+            reason: 'Personal', status: 'Pending', appliedOn: '2026-12-01', canAct: true,
+          },
+        ],
+        'PATCH /app/leave_requests/41': { id: '41', status: 'Approved' },
+        'GET /app/remote_work': [
+          {
+            id: '51', employeeId: '12', employeeName: 'Ravi Kumar', fromDate: '2026-12-12', toDate: '2026-12-12',
+            days: 1, reason: 'Home setup', status: 'Pending', appliedOn: '2026-12-01', canAct: true,
+          },
+        ],
+        'PATCH /app/remote_work/51': { id: '51', status: 'Rejected' },
+        'GET /app/regularizations': [
+          {
+            id: '61', employeeId: '12', employeeName: 'Ravi Kumar', date: '2026-12-02',
+            actualCheckIn: '', actualCheckOut: '', correctedCheckIn: '09:00 AM', correctedCheckOut: '06:00 PM',
+            reason: 'Missed punch', status: 'Pending', canAct: true,
+          },
+        ],
+        'PATCH /app/regularizations/61': { id: '61', status: 'Approved' },
+        'GET /app/resignations': [
+          {
+            id: '71', employeeId: '12', employeeName: 'Ravi Kumar', employeeCode: 'TEST-0012', department: 'Finance',
+            designation: 'Analyst', submittedOn: '2026-12-01', proposedLastDay: '2026-12-31', noticeDays: 30,
+            reason: 'New role', status: 'Pending', canAct: true,
+          },
+        ],
+        'PATCH /app/resignations/71': { id: '71', status: 'Approved' },
+        'GET /app/employees': [
+          {
+            id: '11', employeeCode: 'TEST-0011', firstName: 'Asha', lastName: 'Rao', email: 'asha@example.test', phone: '9000000011',
+            department: 'Engineering', designation: 'Engineer', grade: 'L1', branch: 'Head Office', employmentType: 'Full-time',
+            status: 'Active', joiningDate: '2025-01-06', salary: 600000, hasLogin: true,
+            documents: [{ id: '81', title: 'Offer Letter', category: 'Contract', uploadDate: '2025-01-01', fileSize: '120 KB', status: 'Pending', hasFile: false }],
+            history: [],
+          },
+        ],
+        'PATCH /app/employees/11/documents/81': { id: '81', title: 'Offer Letter', status: 'Rejected' },
+      })
+      const hasPatch = (path: string) =>
+        fetchMock.mock.calls.some(([url, init]) => String(url).includes(path) && (init as RequestInit)?.method === 'PATCH')
+
+      signIn(makeUser('Super Admin'))
+      wrapper = await mountAt('/')
+
+      // 1. Dashboard Approve leave: Cancel aborts, Confirm calls PATCH
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Approve Casual leave for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Cancel')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/leave_requests/41')).toBe(false)
+
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/leave_requests/41')).toBe(true)
+
+      // 2. Leave Management Reject leave
+      await router.push('/leaves')
+      await settle()
+      await wrapper.find('button[title="Reject Leave"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject Casual leave for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Cancel')!.trigger('click')
+      await settle()
+
+      // 3. Attendance Requests & Approvals (WFH Reject + Regularization Approve)
+      await router.push('/attendance?tab=approvals')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject work-from-home request for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/remote_work/51')).toBe(true)
+
+      await wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Regularizations'))!.trigger('click')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Approve attendance regularization for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/regularizations/61')).toBe(true)
+
+      // 4. Self-Service Resignation Approve
+      await router.push('/self-service?tab=resignation')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Approve resignation for Ravi Kumar')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/resignations/71')).toBe(true)
+
+      // 5. Employee Profile Document Reject
+      await router.push('/employees/11')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Documents'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Reject Document"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject "Offer Letter"')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      await settle()
+      expect(hasPatch('/app/employees/11/documents/81')).toBe(true)
+
+      expect(confirmSpy).not.toHaveBeenCalled()
+    } finally {
+      confirmSpy.mockRestore()
+    }
+  })
+
+  it('requires in-UI confirmation for delete actions across admin, attendance, employees, leaves, and master data', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    try {
+      const fetchMock = stubBackend({
+        'GET /app/workflows': [
+          { id: 'w1', workflowName: 'Default Leave', module: 'Leave', status: 'Active', levels: [{ level: 1, approverRole: 'HR Manager', description: 'HR' }] },
+        ],
+        'GET /app/grades': [{ id: 'g1', name: 'L1', level: 1, minSalary: 100000, maxSalary: 200000, benefits: [] }],
+        'GET /app/shifts': [{ id: 's1', name: 'Day Shift', startTime: '09:00', endTime: '18:00', graceMinutes: 10, activeDays: ['Mon'] }],
+        'GET /app/leave_policies': [{ id: 'p1', name: 'Casual', totalAllowedPerYear: 12, accrualFrequency: 'Yearly', carryForwardAllowed: false, maxCarryForwardDays: 0, paid: true }],
+        'GET /app/holidays': [{ id: 'h1', name: 'New Year', date: '2026-01-01', type: 'National' }],
+        'GET /app/master_data': [{ id: 'm1', category: 'employment_type', code: 'FT', name: 'Full Time', isActive: true, sortOrder: 1 }],
+        'DELETE /app/workflows/w1': true,
+        'DELETE /app/grades/g1': true,
+        'DELETE /app/departments/1': true,
+        'DELETE /app/shifts/s1': true,
+        'DELETE /app/employees/11': true,
+        'DELETE /app/leave_policies/p1': true,
+        'DELETE /app/holidays/h1': true,
+        'DELETE /app/master_data/m1': true,
+      })
+      const hasDelete = (path: string) =>
+        fetchMock.mock.calls.some(([url, init]) => String(url).endsWith(path) && (init as RequestInit)?.method === 'DELETE')
+
+      signIn(makeUser('Super Admin'))
+      wrapper = await mountAt('/employees')
+      await wrapper.find('button[title="Remove Employee"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Are you sure you want to delete Asha Rao?')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete employee'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/employees/11')).toBe(true)
+
+      await router.push('/attendance')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Shift Templates'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete Shift"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[role="alertdialog"]').text()).toContain('Day Shift')
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete shift'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/shifts/s1')).toBe(true)
+
+      await router.push('/leaves')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Leave Policies'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete Policy"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete policy'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/leave_policies/p1')).toBe(true)
+
+      await wrapper.findAll('button').find((b) => b.text().includes('Holiday Calendar'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete Holiday"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete holiday'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/holidays/h1')).toBe(true)
+
+      await router.push('/admin')
+      await settle()
+      await wrapper.findAll('button').find((b) => b.text().includes('Salary Grades'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete grade"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete grade'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/grades/g1')).toBe(true)
+
+      await wrapper.findAll('button').find((b) => b.text().includes('Approval Workflows'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete workflow"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete workflow'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/workflows/w1')).toBe(true)
+
+      await wrapper.findAll('button').find((b) => b.text().includes('Departments'))!.trigger('click')
+      await settle()
+      await wrapper.find('button[title="Delete department"]').trigger('click')
+      await settle()
+      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete department'))!.trigger('click')
+      await settle()
+      expect(hasDelete('/app/departments/1')).toBe(true)
+
+      const mdmWrapper = mount(MasterDataView)
+      try {
+        await settle()
+        await mdmWrapper.find('button[title="Delete"]').trigger('click')
+        await settle()
+        await mdmWrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().includes('Delete record'))!.trigger('click')
+        await settle()
+        expect(hasDelete('/app/master_data/m1')).toBe(true)
+      } finally {
+        mdmWrapper.unmount()
+      }
+
+      expect(confirmSpy).not.toHaveBeenCalled()
+    } finally {
+      confirmSpy.mockRestore()
+    }
+  })
+
+  it('lists probation employees and lets HR confirm one', async () => {
+    const record = {
+      employeeId: '7', employeeName: 'Priya Raman', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      joiningDate: '2026-06-01', probationEndDate: '2026-12-01', daysLeft: 4, reportingManagerName: 'Ravi Kumar',
+      canDecide: true, canReview: true,
+      reviews: [{ id: '1', outcome: 'Feedback', reviewerName: 'Ravi Kumar', rating: 4, recommendation: 'Confirm', feedback: 'Great start', createdAt: '2026-11-20T10:00:00Z' }],
+    }
+    const fetchMock = stubBackend({ 'GET /app/probation': [record], 'POST /app/employees/7/probation': { ...record, reviews: [] } })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/probation')
+    expect(wrapper.text()).toContain('Priya Raman')
+    expect(wrapper.text()).toContain('4 days left')
+    expect(wrapper.text()).toContain('Recommends: Confirm')
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Confirm')!.trigger('click')
+    await wrapper.find('form[role="dialog"]').trigger('submit')
+    await settle()
+    expect(postBody(fetchMock, '/app/employees/7/probation')).toMatchObject({ outcome: 'confirm' })
+    expect(wrapper.text()).toContain('Priya Raman is now confirmed')
+  })
+  it('shows an attendance report on the Reports page', async () => {
+    stubBackend({
+      'GET /app/reports/attendance_summary': {
+        title: 'Attendance summary Nov 2026',
+        columns: [{ key: 'employeeName', label: 'Employee' }, { key: 'onDutyDays', label: 'On duty' }, { key: 'lateDays', label: 'Late days' }],
+        rows: [{ employeeName: 'Asha Iyer', onDutyDays: 2, lateDays: 1 }],
+      },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/reports')
+    expect(wrapper.find('[data-report="missing_punches"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Attendance summary Nov 2026')
+    expect(wrapper.text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('On duty')
+  })
+  it('refreshes the data on screen from the top bar', async () => {
+    const fetchMock = stubBackend({ 'GET /app/probation': [] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/probation')
+    const calls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/app/probation')).length
+    const before = calls()
+    await wrapper.find('header [data-refresh]').trigger('click')
+    await settle()
+    expect(calls()).toBeGreaterThan(before)
+  })
+  it('lists exits and runs the full & final settlement from the detail', async () => {
+    const summary = {
+      id: '9', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-11-02', lastWorkingDay: '2026-11-20', daysLeft: 5, status: 'Serving notice',
+      checklistDone: 1, checklistTotal: 5, interviewDone: false,
+    }
+    const detail = {
+      ...summary, reason: 'Relocating', requiredNoticeDays: 30, noticeWaiverDays: 0, noticeShortfallDays: 12,
+      checklist: [{ id: '1', title: 'Knowledge transfer and work handover', category: 'Handover', owner: 'Reporting manager', status: 'Done', canUpdate: true }],
+      letters: [], canManage: true,
+    }
+    const settled = {
+      ...detail, settlementStatus: 'Draft',
+      settlement: {
+        status: 'Draft', earnings: [{ code: 'SALARY', name: 'Salary 01 Nov – 20 Nov 2026 (20 day(s))', amount: 66666.67 }],
+        deductions: [{ code: 'NOTICE_RECOVERY', name: 'Notice shortfall recovery (12 day(s))', amount: 40000 }],
+        totalEarnings: 66666.67, totalDeductions: 40000, netAmount: 26666.67, basis: {},
+      },
+    }
+    const fetchMock = stubBackend({ 'GET /app/exits': [summary], 'GET /app/exits/9': detail, 'POST /app/exits/9/settlement': settled })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/exits')
+    expect(wrapper.text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('5 day(s) left')
+
+    await wrapper.find('[data-exit="9"]').trigger('click')
+    await settle()
+    expect(wrapper.text()).toContain('Shortfall')
+    await wrapper.findAll('button').find((b) => b.text() === 'Calculate settlement')!.trigger('click')
+    await settle()
+    expect(postBody(fetchMock, '/app/exits/9/settlement')).toMatchObject({ extraEarnings: [], extraDeductions: [] })
+    expect(wrapper.text()).toContain('Settlement calculated')
+  })
+  it('searches the document library and saves a letter template', async () => {
+    const row = {
+      id: '31', title: 'Passport', category: 'ID Proof', uploadDate: '2026-11-20', fileSize: '120 KB', status: 'Verified', version: 2,
+      employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', uploadedBy: 'Hema HR',
+    }
+    const fetchMock = stubBackend({
+      'GET /app/documents': { rows: [row], total: 1, page: 1, perPage: 50 },
+      'GET /app/letter_templates': { templates: [], placeholders: [{ key: '{{employee_name}}', label: 'Full name' }] },
+      'POST /app/letter_templates': { id: '1', name: 'Confirmation', kind: 'confirmation', title: 'Confirmation', body: 'x', active: true, updatedAt: '' },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/documents')
+    expect(wrapper.find('[data-doc="31"]').text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('v2')
+
+    await wrapper.findAll('button').find((b) => b.text().includes('Letter Templates'))!.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text().includes('New template'))!.trigger('click')
+    const dialog = wrapper.find('form[aria-label="Letter template"]')
+    await dialog.findAll('input')[0]!.setValue('Confirmation')
+    await dialog.findAll('input')[1]!.setValue('Confirmation of Employment')
+    await dialog.findAll('button').find((b) => b.text() === 'Full name')!.trigger('click')
+    await dialog.trigger('submit')
+    await settle()
+    expect(postBody(fetchMock, '/app/letter_templates')).toMatchObject({ name: 'Confirmation', title: 'Confirmation of Employment', kind: 'confirmation' })
+    expect(postBody(fetchMock, '/app/letter_templates').body).toContain('{{employee_name}}')
+  })
+  it('shows announcements and lets an employee acknowledge a policy', async () => {
+    const policy = { id: '4', title: 'Leave Policy', category: 'HR', versionLabel: '2.0', requiresAcknowledgement: true, active: true,
+      hasFile: true, updatedOn: '2026-11-20', canEdit: false }
+    const fetchMock = stubBackend({
+      'GET /app/announcements': [{ id: '1', title: 'Diwali celebration', body: 'Join us on Friday', category: 'Event', pinned: true,
+        departmentIds: [], postedBy: 'Hema HR', postedOn: '2026-11-20', canEdit: false }],
+      'GET /app/policies': [policy],
+      'POST /app/policies/4/acknowledge': { ...policy, acknowledgedAt: '2026-11-30T10:00:00Z' },
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/updates')
+    expect(wrapper.find('[data-announcement="1"]').text()).toContain('Diwali celebration')
+    expect(wrapper.text()).toContain('1 waiting for your acknowledgement')
+    await wrapper.findAll('button').find((b) => b.text() === 'I have read this')!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/policies/4/acknowledge') && (init as RequestInit).method === 'POST')).toBe(true)
+    expect(wrapper.text()).toContain('You acknowledged “Leave Policy”')
+  })
+  it('shows HR the resignations waiting for a decision on Exit Management', async () => {
+    const pending = {
+      id: '12', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-12-09', proposedLastDay: '2027-01-08', noticeDays: 30, reason: 'Moving abroad', status: 'Pending', canAct: true, canWithdraw: false,
+    }
+    const fetchMock = stubBackend({
+      'GET /app/exits': [],
+      'GET /app/resignations': [pending],
+      'PATCH /app/resignations/12': { ...pending, status: 'Approved', canAct: false, lastWorkingDay: '2027-01-08' },
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/exits')
+    const section = wrapper.find('[data-section="resignation-requests"]')
+    expect(section.text()).toContain('Asha Iyer')
+    expect(section.text()).toContain('1 waiting for your decision')
+    expect(wrapper.text()).not.toContain('My Resignation')
+
+    await section.findAll('button').find((b) => b.text().includes('Approve'))!.trigger('click')
+    await settle()
+    // Approvals ask for confirmation in an in-app dialog first.
+    await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/resignations/12') && (init as RequestInit).method === 'PATCH')).toBe(true)
+  })
+  it('hides Employee Self-Service when the role has it switched off', async () => {
+    stubBackend()
+    signIn(makeUser('General Employee', {}, { self_service: { view: false, create: false, edit: false } }))
+    wrapper = await mountAt('/self-service')
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('nav').text()).not.toContain('Employee Self-Service')
+  })
+  it('lists resignations under Attendance → Requests & Approvals', async () => {
+    const pending = {
+      id: '12', employeeId: '7', employeeName: 'Asha Iyer', employeeCode: 'AGM-007', department: 'Engineering', designation: 'Developer',
+      submittedOn: '2026-12-09', proposedLastDay: '2027-01-08', noticeDays: 30, reason: 'Moving abroad', status: 'Pending', canAct: true, canWithdraw: false,
+    }
+    stubBackend({ 'GET /app/resignations': [pending] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/attendance?tab=approvals&sub=resignations')
+    const tab = wrapper.findAll('[role="tab"]').find((t) => t.text().includes('Resignations'))!
+    expect(tab.attributes('aria-selected')).toBe('true')
+    expect(tab.text()).toContain('1')
+    expect(wrapper.find('[data-section="approvals-resignations"]').text()).toContain('Asha Iyer')
+    expect(wrapper.text()).toContain('Open Exit Management')
+  })
+  it('shows every payslip line, including a bonus under its own name', async () => {
+    const slip = {
+      id: '5', payslipNumber: 'PAY-2026-11-AGM-007', employeeId: '11', employeeName: 'Asha Rao', employeeCode: 'AGM-007', department: 'Engineering',
+      designation: 'Engineer', bankAccount: 'HDFC', monthYear: 'November 2026', paidDays: 30, lossOfPayDays: 0, paymentStatus: 'Paid',
+      paymentDate: '2026-12-01', downloadAccessGranted: true,
+      earnings: [{ name: 'Basic', amount: 25000 }, { name: 'Conveyance', amount: 2500 }, { name: 'Diwali bonus', amount: 5000 }],
+      deductions: [{ name: 'Provident Fund (Employee)', amount: 1800 }],
+      breakdown: { basic: 25000, hra: 12500, specialAllowance: 10000, conveyance: 2500, otherEarnings: 5000, providentFund: 1800, professionalTax: 0,
+        incomeTaxTds: 0, medicalInsurance: 0, grossEarnings: 55000, totalDeductions: 1800, netPay: 53200 },
+    }
+    stubBackend({ 'GET /app/payslips': [slip] })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/payroll')
+    await wrapper.findAll('button').find((b) => b.text() === 'Inspect')!.trigger('click')
+    await settle()
+    const lines = wrapper.find('[data-payslip-lines]')
+    expect(lines.text()).toContain('Diwali bonus')
+    expect(lines.text()).toContain('Conveyance')
+  })
+  it('shows birthdays and work anniversaries on the dashboard', async () => {
+    const today = new Date()
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const later = new Date(today)
+    later.setDate(later.getDate() + 3)
+    stubBackend({
+      'GET /app/celebrations': [
+        { employeeId: '7', employeeName: 'Asha Iyer', designation: 'Developer', department: 'Engineering', occasion: 'Birthday', date: iso(today), isToday: true },
+        { employeeId: '8', employeeName: 'Ravi Kumar', designation: 'Lead', department: 'Engineering', occasion: 'Work anniversary', date: iso(later), isToday: false, years: 4 },
+      ],
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/')
+    const card = wrapper.find('[data-section="celebrations"]')
+    expect(card.text()).toContain('Asha Iyer')
+    expect(card.text()).toContain('Birthday · today')
+    expect(card.text()).toContain('4 years at the company')
   })
 })

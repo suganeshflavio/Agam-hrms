@@ -4,12 +4,16 @@ import { CalendarClock, CheckCircle2, DoorOpen, Inbox, XCircle } from '@lucide/v
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import type { ApiError } from '@/services/apiClient'
 import type { Resignation } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 // The employee's own resignation (submit / status / withdraw) and, for
 // reporting managers and HR, the resignations waiting for their decision.
+// reviewOnly: just the requests to decide (Exit Management), without "My resignation".
+const props = withDefaults(defineProps<{ reviewOnly?: boolean }>(), { reviewOnly: false })
 const { user, hasEmployeeProfile } = usePermissions()
 const { data: resignations, isLoading, error } = useApiQuery<Resignation[]>(hrmsApi.endpoints.getResignations)
 const { data: policy } = useApiQuery<{ noticePeriodDays: number }>(hrmsApi.endpoints.getResignationPolicy)
@@ -55,23 +59,55 @@ const submitForm = async () => {
 }
 
 const busyId = ref('')
-const withdrawMine = async (r: Resignation) => {
-  if (!confirm('Withdraw your resignation?')) return
-  busyId.value = r.id
-  const { error: err } = await withdraw(r.id)
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not withdraw' : 'Your resignation has been withdrawn.'
+const { ask, cancel, confirm: confirmAction, dialogProps } = useConfirmDialog()
+const withdrawMine = (r: Resignation) => {
+  ask({
+    title: 'Withdraw resignation?',
+    message: 'Withdraw your resignation?',
+    confirmLabel: 'Withdraw',
+    loadingLabel: 'Withdrawing…',
+    tone: 'danger',
+    fallbackError: 'Could not withdraw',
+    onConfirm: async () => {
+      busyId.value = r.id
+      try {
+        const res = await withdraw(r.id)
+        if (!res.error) message.value = 'Your resignation has been withdrawn.'
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 
 // ---- review (managers / HR); the approver may confirm a different last day
 const lastDayEdits = ref<Record<string, string>>({})
-const act = async (r: Resignation, status: 'Approved' | 'Rejected') => {
-  busyId.value = r.id
-  message.value = ''
-  const lastWorkingDay = status === 'Approved' ? lastDayEdits.value[r.id] || undefined : undefined
-  const { error: err } = await decide({ id: r.id, status, lastWorkingDay })
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not update the resignation' : `Resignation of ${r.employeeName} ${status.toLowerCase()}`
+const act = (r: Resignation, status: 'Approved' | 'Rejected') => {
+  const isApprove = status === 'Approved'
+  const lastWorkingDay = isApprove ? lastDayEdits.value[r.id] || undefined : undefined
+  const dayLabel = formatDay(lastWorkingDay || r.proposedLastDay)
+  ask({
+    title: isApprove ? 'Approve resignation?' : 'Reject resignation?',
+    message: isApprove
+      ? `Approve resignation for ${r.employeeName} (last working day ${dayLabel})?`
+      : `Reject resignation for ${r.employeeName}?`,
+    confirmLabel: isApprove ? 'Approve' : 'Reject',
+    loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
+    tone: isApprove ? 'success' : 'danger',
+    fallbackError: 'Could not update the resignation',
+    onConfirm: async () => {
+      busyId.value = r.id
+      message.value = ''
+      try {
+        const res = await decide({ id: r.id, status, lastWorkingDay })
+        if (!res.error) message.value = `Resignation of ${r.employeeName} ${status.toLowerCase()}`
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 
 const STATUS: Record<Resignation['status'], string> = {
@@ -91,7 +127,7 @@ const inputCls =
     <div v-if="error" class="p-6 rounded-3xl border border-rose-200 text-center text-sm text-rose-600">{{ error?.data || 'Could not load resignations' }}</div>
 
     <!-- My resignation -->
-    <section v-if="hasEmployeeProfile" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 sm:p-6">
+    <section v-if="hasEmployeeProfile && !props.reviewOnly" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 sm:p-6">
       <div class="flex items-center gap-3 mb-5">
         <div class="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
           <DoorOpen class="w-5 h-5" />
@@ -174,7 +210,7 @@ const inputCls =
     </section>
 
     <!-- Review: managers and HR -->
-    <section v-if="others.length" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+    <section v-if="others.length" data-section="resignation-requests" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
       <div class="p-4 sm:p-6 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
         <div class="w-10 h-10 rounded-2xl bg-[#1989d9]/10 text-[#1989d9] flex items-center justify-center shrink-0">
           <CalendarClock class="w-5 h-5" />
@@ -229,5 +265,7 @@ const inputCls =
         </li>
       </ul>
     </section>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancel" @confirm="confirmAction" />
   </div>
 </template>

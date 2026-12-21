@@ -11,6 +11,7 @@ import ProjectFormModal from '@/components/work/ProjectFormModal.vue'
 import TodoFormModal from '@/components/work/TodoFormModal.vue'
 import TaskDetailModal from '@/components/work/TaskDetailModal.vue'
 import TaskBoard from '@/components/work/TaskBoard.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { formatDay } from '@/components/attendance/time'
 
 // A project: details, members and a task board (To do / In progress / Done).
@@ -22,9 +23,10 @@ const { can } = usePermissions()
 const { data: project, isLoading, error } = useApiQuery<Project>(hrmsApi.endpoints.getProject, () => projectId.value)
 const { data: tasks } = useApiQuery<Todo[]>(hrmsApi.endpoints.getTodos, () => ({ view: 'project' as const, projectId: projectId.value }))
 const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmployees)
-const [deleteProject] = useApiMutation(hrmsApi.endpoints.deleteProject)
+const [deleteProject, { isLoading: deletingProject }] = useApiMutation(hrmsApi.endpoints.deleteProject)
 const [addMember, { isLoading: addingMember }] = useApiMutation(hrmsApi.endpoints.addProjectMember)
-const [removeMember] = useApiMutation(hrmsApi.endpoints.removeProjectMember)
+const [removeMember, { isLoading: removingMember }] = useApiMutation(hrmsApi.endpoints.removeProjectMember)
+const [updateMember] = useApiMutation(hrmsApi.endpoints.updateProjectMember)
 
 
 const message = ref('')
@@ -53,31 +55,98 @@ const openEditTask = (t: Todo) => {
   showTaskForm.value = true
 }
 
-// ---- Project edit / delete
+// ---- Project edit / delete & confirmation dialog
+type PendingConfirm =
+  | { kind: 'project' }
+  | { kind: 'member'; employeeId: string; name: string }
+
 const showProjectForm = ref(false)
-const removeProject = async () => {
-  if (!project.value || !confirm(`Delete the project "${project.value.name}" and all its tasks?`)) return
-  const { error: err } = await deleteProject(project.value.id)
-  if (err) return flash((err as ApiError).data || 'Could not delete the project')
-  router.push(backTo.value.path)
+const pendingConfirm = ref<PendingConfirm | null>(null)
+const confirmError = ref('')
+const confirmingAction = computed(() => deletingProject.value || removingMember.value)
+
+const confirmDialogProps = computed(() => {
+  const item = pendingConfirm.value
+  if (!item) return { title: '', message: '', confirmLabel: '' }
+  if (item.kind === 'project') {
+    return {
+      title: 'Delete project?',
+      message: `Delete the project "${project.value?.name || ''}" and all its tasks?`,
+      confirmLabel: deletingProject.value ? 'Deleting…' : 'Delete project',
+    }
+  }
+  return {
+    title: 'Remove team member?',
+    message: `Remove ${item.name} from the project?`,
+    confirmLabel: removingMember.value ? 'Removing…' : 'Remove member',
+  }
+})
+
+const requestRemoveProject = () => {
+  if (!project.value) return
+  confirmError.value = ''
+  pendingConfirm.value = { kind: 'project' }
 }
 
 // ---- Members
-const memberForm = ref({ employeeId: '', role: '' })
+const memberForm = ref({ employeeId: '', role: '', allocationPercent: 100, billable: true })
 const candidates = computed(() => {
   const taken = new Set([project.value?.managerId, ...(project.value?.members || []).map((m) => m.employeeId)])
-  return (employees.value || []).filter((e) => e.status !== 'Terminated' && !taken.has(e.id))
+  return (employees.value || []).filter((e) => e.isCurrent !== false && !taken.has(e.id))
 })
 const addNewMember = async () => {
   if (!project.value || !memberForm.value.employeeId) return
-  const { error: err } = await addMember({ projectId: project.value.id, employeeId: memberForm.value.employeeId, role: memberForm.value.role.trim() })
+  const f = memberForm.value
+  const { error: err } = await addMember({
+    projectId: project.value.id, employeeId: f.employeeId, role: f.role.trim(),
+    allocationPercent: Math.min(100, Math.max(1, Number(f.allocationPercent) || 100)), billable: f.billable,
+  })
   if (err) return flash((err as ApiError).data || 'Could not add the member')
-  memberForm.value = { employeeId: '', role: '' }
+  memberForm.value = { employeeId: '', role: '', allocationPercent: 100, billable: true }
 }
-const dropMember = async (employeeId: string, name: string) => {
-  if (!project.value || !confirm(`Remove ${name} from the project?`)) return
+// Allocation: share of the member's time (1–100%) and whether it is billable.
+const setAllocation = async (employeeId: string, changes: { allocationPercent?: number; billable?: boolean }) => {
+  if (!project.value) return
+  if (changes.allocationPercent !== undefined && !(changes.allocationPercent >= 1 && changes.allocationPercent <= 100)) {
+    return flash('Allocation must be between 1 and 100%')
+  }
+  const { error: err } = await updateMember({ projectId: project.value.id, employeeId, ...changes })
+  if (err) flash((err as ApiError).data || 'Could not update the allocation')
+}
+const requestDropMember = (employeeId: string, name: string) => {
+  if (!project.value) return
+  confirmError.value = ''
+  pendingConfirm.value = { kind: 'member', employeeId, name }
+}
+
+const closeConfirm = () => {
+  if (confirmingAction.value) return
+  pendingConfirm.value = null
+  confirmError.value = ''
+}
+
+const executeConfirm = async () => {
+  if (!project.value || !pendingConfirm.value) return
+  confirmError.value = ''
+  if (pendingConfirm.value.kind === 'project') {
+    const { error: err } = await deleteProject(project.value.id)
+    if (err) {
+      confirmError.value = (err as ApiError).data || 'Could not delete the project'
+      return
+    }
+    pendingConfirm.value = null
+    router.push(backTo.value.path)
+    return
+  }
+
+  const { employeeId, name } = pendingConfirm.value
   const { error: err } = await removeMember({ projectId: project.value.id, employeeId })
-  if (err) flash((err as ApiError).data || 'Could not remove the member')
+  if (err) {
+    confirmError.value = (err as ApiError).data || 'Could not remove the member'
+    return
+  }
+  pendingConfirm.value = null
+  flash(`${name} removed from project`)
 }
 
 const STATUS: Record<ProjectStatus, string> = {
@@ -126,7 +195,7 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
               <button class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white text-[#044663] hover:bg-sky-50 cursor-pointer" @click="showProjectForm = true">
                 <Pencil class="w-3.5 h-3.5" /> Edit
               </button>
-              <button v-if="can('projects', 'delete')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 border border-white/25 hover:bg-white/25 cursor-pointer" @click="removeProject">
+              <button v-if="can('projects', 'delete')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 border border-white/25 hover:bg-white/25 cursor-pointer" @click="requestRemoveProject">
                 <Trash2 class="w-3.5 h-3.5" /> Delete
               </button>
             </div>
@@ -145,7 +214,7 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
               <Plus class="w-4 h-4" /> Add task
             </button>
           </div>
-          <TaskBoard :tasks="tasks || []" @open="(t) => (viewingTask = t)" @add="openNewTask" />
+          <TaskBoard :tasks="tasks || []" @open="(t) => (viewingTask = t)" @add="openNewTask" @changed="flash" />
         </section>
 
         <!-- Members -->
@@ -165,7 +234,24 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
                 <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ m.name }}</p>
                 <p class="text-[11px] text-slate-400 truncate">{{ m.role || m.designation || 'Member' }}</p>
               </div>
-              <button v-if="project.canManage" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove from project" @click="dropMember(m.employeeId, m.name)">
+              <div v-if="project.canManage" class="flex items-center gap-1 shrink-0">
+                <input
+                  type="number" min="1" max="100" :value="m.allocationPercent ?? 100" :aria-label="`${m.name} allocation %`"
+                  class="w-14 px-1.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] text-right"
+                  @change="setAllocation(m.employeeId, { allocationPercent: Number(($event.target as HTMLInputElement).value) })"
+                />
+                <span class="text-[10px] text-slate-400">%</span>
+                <button
+                  type="button" :title="m.billable === false ? 'Non-billable (click to make billable)' : 'Billable (click to make non-billable)'"
+                  class="px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer"
+                  :class="m.billable === false ? 'bg-slate-100 text-slate-500 dark:bg-slate-800' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'"
+                  @click="setAllocation(m.employeeId, { billable: m.billable === false })"
+                >
+                  {{ m.billable === false ? 'Non-bill' : 'Billable' }}
+                </button>
+              </div>
+              <span v-else class="text-[11px] font-semibold text-slate-500 shrink-0">{{ m.allocationPercent ?? 100 }}%</span>
+              <button v-if="project.canManage" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove from project" @click="requestDropMember(m.employeeId, m.name)">
                 <UserMinus class="w-4 h-4" />
               </button>
             </li>
@@ -179,6 +265,12 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
               <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.firstName }} {{ e.lastName }}</option>
             </select>
             <input v-model="memberForm.role" type="text" :class="inputCls" placeholder="Role on the project (optional)" aria-label="Role" />
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">Allocation
+                <input v-model.number="memberForm.allocationPercent" type="number" min="1" max="100" class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-right" aria-label="Allocation %" />%
+              </label>
+              <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><input v-model="memberForm.billable" type="checkbox" class="rounded" /> Billable</label>
+            </div>
             <button type="submit" :disabled="!memberForm.employeeId || addingMember" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] disabled:opacity-50 cursor-pointer">
               <UserPlus class="w-4 h-4" /> Add to project
             </button>
@@ -193,5 +285,15 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
       @close="showTaskForm = false" @saved="flash(taskToEdit ? 'Task updated' : 'Task added')"
     />
     <ProjectFormModal v-if="showProjectForm && project" :project="project" @close="showProjectForm = false" @saved="flash('Project updated')" />
+    <ConfirmDialog
+      :open="!!pendingConfirm"
+      :title="confirmDialogProps.title"
+      :message="confirmDialogProps.message"
+      :confirm-label="confirmDialogProps.confirmLabel"
+      :loading="confirmingAction"
+      :error="confirmError"
+      @cancel="closeConfirm"
+      @confirm="executeConfirm"
+    />
   </div>
 </template>

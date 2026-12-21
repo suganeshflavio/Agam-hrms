@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
@@ -21,7 +22,12 @@ import PunchControl from '@/components/attendance/PunchControl.vue'
 import { usePunch } from '@/composables/usePunch'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import type { HRMSStats, LeaveRequest, AttendanceRecord, Employee } from '@/types/hrms'
+import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+import CelebrationsCard from '@/components/updates/CelebrationsCard.vue'
+const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
 const { user: authUser, can, hasEmployeeProfile } = usePermissions()
@@ -93,13 +99,23 @@ const leaveRange = (start: string, end: string) => {
   return start === end || !end ? fmt(start, true) : `${fmt(start, false)} – ${fmt(end, true)}`
 }
 
-const handleApprove = async (id: string) => {
-  await updateLeaveStatus({ id, status: 'Approved' })
+const { ask, cancel, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+const decideLeave = (req: LeaveRequest, status: 'Approved' | 'Rejected') => {
+  const isApprove = status === 'Approved'
+  ask({
+    title: isApprove ? 'Approve leave request?' : 'Reject leave request?',
+    message: `${isApprove ? 'Approve' : 'Reject'} ${req.leaveType} leave for ${req.employeeName} (${leaveRange(req.startDate, req.endDate)})?`,
+    confirmLabel: isApprove ? 'Approve' : 'Reject',
+    loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
+    tone: isApprove ? 'success' : 'danger',
+    fallbackError: 'Could not update the leave request',
+    onConfirm: () => updateLeaveStatus({ id: req.id, status }),
+  })
 }
 
-const handleReject = async (id: string) => {
-  await updateLeaveStatus({ id, status: 'Rejected' })
-}
+const handleApprove = (req: LeaveRequest) => decideLeave(req, 'Approved')
+const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
 </script>
 
 <template>
@@ -199,6 +215,12 @@ const handleReject = async (id: string) => {
           <p class="text-xs text-rose-500 dark:text-rose-400 mt-1 font-medium">Requires approval</p>
         </div>
       </div>
+    </div>
+
+    <!-- Latest company announcements and this week's celebrations -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <AnnouncementsPanel class="lg:col-span-2" :limit="3" compact @view-all="router.push('/updates')" />
+      <CelebrationsCard />
     </div>
 
     <!-- Main Dashboard Panels: Daily Attendance Register & Leave Management Top 5 -->
@@ -393,7 +415,7 @@ const handleReject = async (id: string) => {
                 class="flex items-center gap-1.5 shrink-0 self-end 2xl:self-center"
               >
                 <button
-                  @click="handleApprove(req.id)"
+                  @click="handleApprove(req)"
                   :disabled="updatingStatus"
                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors disabled:opacity-50 cursor-pointer"
                 >
@@ -401,7 +423,7 @@ const handleReject = async (id: string) => {
                   <span>Approve</span>
                 </button>
                 <button
-                  @click="handleReject(req.id)"
+                  @click="handleReject(req)"
                   :disabled="updatingStatus"
                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-bold hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors disabled:opacity-50 cursor-pointer"
                 >
@@ -424,5 +446,7 @@ const handleReject = async (id: string) => {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancel" @confirm="confirmAction" />
   </div>
 </template>

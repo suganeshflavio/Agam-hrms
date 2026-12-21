@@ -12,6 +12,7 @@ import type {
   ApprovalWorkflow,
   Employee,
   EmployeeDocument,
+  ProbationRecord,
   OnboardingCandidate,
   Shift,
   AttendanceRecord,
@@ -29,14 +30,23 @@ import type {
   Holiday,
   LeaveRequest,
   LeaveBalance,
+  LeaveEncashment,
   Payslip,
   HRMSDashboardStats,
+  ReportResult,
+  ExitSummary,
+  ExitDetail,
+  ExitInterview,
+  LibraryDocument,
+  DocumentHistory,
+  LetterTemplate,
+  Announcement,
+  CompanyPolicy,
+  Celebration,
 } from '@/types/hrms'
 
-export const hrmsApi = createApi({
-  reducerPath: 'hrmsApi',
-  baseQuery: fakeBaseQuery(),
-  tagTypes: [
+/** Every cache tag; invalidating one refetches the queries on screen that use it. */
+export const API_TAGS = [
     'Stats',
     'Company',
     'Branches',
@@ -58,7 +68,19 @@ export const hrmsApi = createApi({
     'MasterData',
     'Workflows',
     'Notifications',
-  ],
+    'Probation',
+    'Exits',
+    'Documents',
+    'LetterTemplates',
+    'Announcements',
+    'Policies',
+] as const
+export type ApiTag = (typeof API_TAGS)[number]
+
+export const hrmsApi = createApi({
+  reducerPath: 'hrmsApi',
+  baseQuery: fakeBaseQuery(),
+  tagTypes: API_TAGS,
   endpoints: (builder) => ({
     // Dashboard Stats (Release 1)
     getStats: builder.query<HRMSDashboardStats, void>({
@@ -259,6 +281,190 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Employees', 'Stats'],
     }),
+    uploadEmployeePhoto: builder.mutation<Employee, { employeeId: string; file: File }>({
+      async queryFn({ employeeId, file }) {
+        const body = new FormData()
+        body.append('photo', file)
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/photo`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Employees'],
+    }),
+    removeEmployeePhoto: builder.mutation<Employee, string>({
+      async queryFn(employeeId) {
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/photo`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Employees'],
+    }),
+    getReport: builder.query<ReportResult, { name: string; params?: Record<string, string> }>({
+      async queryFn({ name, params }) {
+        return runQuery(() => apiRequest(`/app/reports/${name}`, { query: params }))
+      },
+      providesTags: ['Attendance', 'Leaves', 'Payroll', 'Employees', 'Projects'],
+    }),
+    getCelebrations: builder.query<Celebration[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/celebrations', { query: { days: 7 } }))
+      },
+      providesTags: ['Employees'],
+    }),
+    getAnnouncements: builder.query<Announcement[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/announcements'))
+      },
+      providesTags: ['Announcements'],
+    }),
+    saveAnnouncement: builder.mutation<Announcement, Partial<Announcement> & { notify?: boolean }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(id ? `/app/announcements/${id}` : '/app/announcements', { method: id ? 'PATCH' : 'POST', body }))
+      },
+      invalidatesTags: ['Announcements'],
+    }),
+    deleteAnnouncement: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/announcements/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Announcements'],
+    }),
+    getPolicies: builder.query<CompanyPolicy[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/policies'))
+      },
+      providesTags: ['Policies'],
+    }),
+    savePolicy: builder.mutation<CompanyPolicy, { id?: string; fields: Record<string, string | boolean>; file?: File | null }>({
+      async queryFn({ id, fields, file }) {
+        const body = new FormData()
+        Object.entries(fields).forEach(([k, v]) => body.append(k, String(v)))
+        if (file) body.append('file', file)
+        return runQuery(() => apiRequest(id ? `/app/policies/${id}` : '/app/policies', { method: id ? 'PATCH' : 'POST', body }))
+      },
+      invalidatesTags: ['Policies'],
+    }),
+    deletePolicy: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/policies/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Policies'],
+    }),
+    acknowledgePolicy: builder.mutation<CompanyPolicy, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/policies/${id}/acknowledge`, { method: 'POST' }))
+      },
+      invalidatesTags: ['Policies'],
+    }),
+    getDocumentLibrary: builder.query<{ rows: LibraryDocument[]; total: number; page: number; perPage: number }, Record<string, string>>({
+      async queryFn(query) {
+        return runQuery(() => apiRequest('/app/documents', { query }))
+      },
+      providesTags: ['Documents', 'Employees'],
+    }),
+    getDocumentHistory: builder.query<DocumentHistory, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/documents/${id}/history`))
+      },
+      providesTags: ['Documents'],
+    }),
+    uploadDocumentVersion: builder.mutation<EmployeeDocument, { id: string; file: File }>({
+      async queryFn({ id, file }) {
+        const body = new FormData()
+        body.append('file', file)
+        return runQuery(() => apiRequest(`/app/documents/${id}/versions`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Documents', 'Employees'],
+    }),
+    getLetterTemplates: builder.query<{ templates: LetterTemplate[]; placeholders: { key: string; label: string }[] }, void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/letter_templates'))
+      },
+      providesTags: ['LetterTemplates'],
+    }),
+    saveLetterTemplate: builder.mutation<LetterTemplate, Partial<LetterTemplate>>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(id ? `/app/letter_templates/${id}` : '/app/letter_templates', { method: id ? 'PATCH' : 'POST', body }))
+      },
+      invalidatesTags: ['LetterTemplates'],
+    }),
+    deleteLetterTemplate: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/letter_templates/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['LetterTemplates'],
+    }),
+    generateLetter: builder.mutation<EmployeeDocument & { body?: string }, { employeeId: string; templateId: string; preview?: boolean }>({
+      async queryFn({ employeeId, ...body }) {
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/letters`, { method: 'POST', body }))
+      },
+      invalidatesTags: (_r, _e, arg) => (arg.preview ? [] : ['Documents', 'Employees']),
+    }),
+    getExits: builder.query<ExitSummary[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/exits'))
+      },
+      providesTags: ['Exits'],
+    }),
+    getExit: builder.query<ExitDetail, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/exits/${id}`))
+      },
+      providesTags: ['Exits'],
+    }),
+    updateExit: builder.mutation<ExitDetail, { id: string; noticeWaiverDays?: number; buyoutAmount?: number | null; lastWorkingDay?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Exits', 'Employees'],
+    }),
+    addExitChecklistItem: builder.mutation<ExitDetail, { id: string; title: string; category?: string; owner?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/checklist`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    updateExitChecklistItem: builder.mutation<ExitDetail, { id: string; itemId: string; status: 'Pending' | 'Done' | 'Not applicable'; notes?: string }>({
+      async queryFn({ id, itemId, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/checklist/${itemId}`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    saveExitInterview: builder.mutation<ExitDetail, { id: string } & ExitInterview>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/interview`, { method: 'PUT', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    calculateSettlement: builder.mutation<ExitDetail, { id: string; extraEarnings?: { name: string; amount: number }[]; extraDeductions?: { name: string; amount: number }[]; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/settlement`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    settlementAction: builder.mutation<ExitDetail, { id: string; action: 'approve' | 'pay'; paidOn?: string }>({
+      async queryFn({ id, action, paidOn }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/settlement/${action}`, { method: 'POST', body: paidOn ? { paidOn } : {} }))
+      },
+      invalidatesTags: ['Exits'],
+    }),
+    issueExitLetter: builder.mutation<EmployeeDocument, { id: string; kind: 'relieving' | 'experience' }>({
+      async queryFn({ id, kind }) {
+        return runQuery(() => apiRequest(`/app/exits/${id}/letters`, { method: 'POST', body: { kind } }))
+      },
+      invalidatesTags: ['Exits', 'Employees'],
+    }),
+    getProbation: builder.query<ProbationRecord[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/probation'))
+      },
+      providesTags: ['Probation'],
+    }),
+    reviewProbation: builder.mutation<
+      ProbationRecord,
+      { employeeId: string; outcome: 'feedback' | 'confirm' | 'extend'; feedback?: string; rating?: number; recommendation?: 'confirm' | 'extend'; newEndDate?: string }
+    >({
+      async queryFn({ employeeId, ...body }) {
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/probation`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Probation', 'Employees', 'Stats'],
+    }),
     recordTransferPromotion: builder.mutation<Employee, { employeeId: string; payload: { type: 'Promotion' | 'Transfer'; newRole?: string; newDepartment?: string; newSalary?: number } }>({
       async queryFn({ employeeId, payload }) {
         return runQuery(() => apiRequest(`/app/employees/${employeeId}/movements`, { method: 'POST', body: { payload } }))
@@ -423,9 +629,15 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Projects', 'Todos'],
     }),
-    addProjectMember: builder.mutation<Project, { projectId: string; employeeId: string; role?: string }>({
+    addProjectMember: builder.mutation<Project, { projectId: string; employeeId: string; role?: string; allocationPercent?: number; billable?: boolean }>({
       async queryFn({ projectId, ...body }) {
         return runQuery(() => apiRequest(`/app/projects/${projectId}/members`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Projects'],
+    }),
+    updateProjectMember: builder.mutation<Project, { projectId: string; employeeId: string; allocationPercent?: number; billable?: boolean; role?: string }>({
+      async queryFn({ projectId, employeeId, ...body }) {
+        return runQuery(() => apiRequest(`/app/projects/${projectId}/members/${employeeId}`, { method: 'PATCH', body }))
       },
       invalidatesTags: ['Projects'],
     }),
@@ -464,7 +676,7 @@ export const hrmsApi = createApi({
     }),
 
     // Work-from-home applications (approved days show as WFH in attendance)
-    applyWfh: builder.mutation<RemoteWorkRequest, { fromDate: string; toDate: string; reason: string }>({
+    applyWfh: builder.mutation<RemoteWorkRequest, { fromDate: string; toDate: string; reason: string; kind?: 'wfh' | 'on_duty'; dutyLocation?: string }>({
       async queryFn(body) {
         return runQuery(() => apiRequest('/app/remote_work', { method: 'POST', body }))
       },
@@ -511,7 +723,7 @@ export const hrmsApi = createApi({
       async queryFn({ id, ...body }) {
         return runQuery(() => apiRequest(`/app/resignations/${id}`, { method: 'PATCH', body }))
       },
-      invalidatesTags: ['Resignations', 'Employees', 'Stats'],
+      invalidatesTags: ['Resignations', 'Exits', 'Employees', 'Stats'],
     }),
     withdrawResignation: builder.mutation<Resignation, string>({
       async queryFn(id) {
@@ -583,11 +795,42 @@ export const hrmsApi = createApi({
       },
       providesTags: ['Leaves'],
     }),
-    applyLeave: builder.mutation<LeaveRequest, Omit<LeaveRequest, 'id' | 'appliedOn' | 'status'>>({
-      async queryFn(payload) {
+    applyLeave: builder.mutation<LeaveRequest, Omit<LeaveRequest, 'id' | 'appliedOn' | 'status'> & { document?: File | null }>({
+      async queryFn({ document, ...payload }) {
+        // With a supporting document the request goes as multipart form data.
+        if (document) {
+          const body = new FormData()
+          Object.entries(payload).forEach(([k, v]) => v !== undefined && v !== null && body.append(k, String(v)))
+          body.append('document', document)
+          return runQuery(() => apiRequest('/app/leave_requests', { method: 'POST', body }))
+        }
         return runQuery(() => apiRequest('/app/leave_requests', { method: 'POST', body: payload }))
       },
       invalidatesTags: ['Leaves', 'Stats'],
+    }),
+    getLeaveEncashments: builder.query<LeaveEncashment[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/leave_encashments'))
+      },
+      providesTags: ['Leaves'],
+    }),
+    requestLeaveEncashment: builder.mutation<LeaveEncashment, { leaveType: string; days: number; reason?: string; employeeId?: string }>({
+      async queryFn(body) {
+        return runQuery(() => apiRequest('/app/leave_encashments', { method: 'POST', body }))
+      },
+      invalidatesTags: ['Leaves'],
+    }),
+    decideLeaveEncashment: builder.mutation<LeaveEncashment, { id: string; status: 'Approved' | 'Rejected' }>({
+      async queryFn({ id, status }) {
+        return runQuery(() => apiRequest(`/app/leave_encashments/${id}`, { method: 'PATCH', body: { status } }))
+      },
+      invalidatesTags: ['Leaves', 'Notifications'],
+    }),
+    cancelLeaveEncashment: builder.mutation<LeaveEncashment, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/leave_encashments/${id}/cancel`, { method: 'POST' }))
+      },
+      invalidatesTags: ['Leaves'],
     }),
     updateLeaveStatus: builder.mutation<LeaveRequest, { id: string; status: 'Approved' | 'Rejected' }>({
       async queryFn({ id, status }) {
@@ -681,3 +924,36 @@ export const hrmsApi = createApi({
 })
 
 export default hrmsApi
+
+// Keep Kanban boards responsive while PATCH /app/todos/:id and the tag refetch are in flight.
+hrmsApi.enhanceEndpoints({
+  endpoints: {
+    updateTodo: {
+      async onQueryStarted({ id, updates }, { dispatch, getState, queryFulfilled }) {
+        if (!updates.status) return
+        const nextStatus = updates.status
+        const state = getState() as Parameters<typeof hrmsApi.util.selectInvalidatedBy>[0]
+        const queries = hrmsApi.util.selectInvalidatedBy(state, ['Todos'])
+        const patches = queries
+          .filter((q) => q.endpointName === 'getTodos')
+          .map((q) =>
+            dispatch(
+              hrmsApi.util.updateQueryData(
+                'getTodos',
+                q.originalArgs as { view: 'mine' | 'team' | 'assigned' | 'project'; projectId?: string },
+                (draft) => {
+                  const target = draft.find((t) => t.id === id)
+                  if (target) target.status = nextStatus
+                },
+              ),
+            ),
+          )
+        try {
+          await queryFulfilled
+        } catch {
+          patches.forEach((p) => p.undo())
+        }
+      },
+    },
+  },
+})
