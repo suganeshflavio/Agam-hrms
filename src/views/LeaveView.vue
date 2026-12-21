@@ -519,6 +519,12 @@ const handleDeleteHoliday = (h: Holiday) => {
       >
         No leave balances yet
       </div>
+      <div
+        v-else-if="!currentUserId"
+        class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 flex items-center text-xs text-slate-500"
+      >
+        Your login isn't linked to an employee profile, so there's no personal leave balance to show.
+      </div>
 
       <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div class="flex items-center justify-between text-slate-400">

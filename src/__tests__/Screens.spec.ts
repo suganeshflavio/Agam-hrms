@@ -234,6 +234,48 @@ describe('Screens backed by the API', () => {
     expect(wrapper.text()).toContain('details were updated')
   })
 
+  it('does not request personal leave balances for a login without an employee profile', async () => {
+    const fetchMock = stubBackend({})
+    signIn(makeUser('Super Admin', { employeeId: undefined }))
+    wrapper = await mountAt('/leaves')
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.some((u) => u.includes('/app/leave_balances'))).toBe(false)
+    expect(wrapper.text()).toContain("isn't linked to an employee profile")
+  })
+
+  it('keeps an unfinished onboarding as a draft after closing the wizard', async () => {
+    stubBackend({})
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/employees')
+    const openWizard = async () => {
+      await wrapper!.findAll('button').find((b) => b.text().includes('Add Employee'))!.trigger('click')
+      await settle()
+    }
+
+    await openWizard()
+    await wrapper.find('#firstName').setValue('Priya')
+    await wrapper.find('#city').setValue('Chennai')
+    await settle()
+    const stored = Object.keys(localStorage).find((k) => k.startsWith('agam-hrms:onboard-draft:'))
+    expect(stored).toBeDefined()
+    expect(localStorage.getItem(stored!)).not.toContain('accountNumber')
+
+    // Close with the X, then reopen: the typed details come back.
+    await wrapper.find('.fixed.inset-0 button').trigger('click')
+    await settle()
+    expect(wrapper.find('#firstName').exists()).toBe(false)
+    await openWizard()
+    expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('Priya')
+    expect((wrapper.find('#city').element as HTMLInputElement).value).toBe('Chennai')
+    expect(wrapper.text()).toContain('Continuing your saved draft')
+
+    // Discarding clears it.
+    await wrapper.findAll('button').find((b) => b.text().includes('Discard draft'))!.trigger('click')
+    await settle()
+    expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('')
+    expect(localStorage.getItem(stored!)).toBeNull()
+  })
+
   it('applies for work from home from self-service', async () => {
     const fetchMock = stubBackend({
       'POST /app/remote_work': {
