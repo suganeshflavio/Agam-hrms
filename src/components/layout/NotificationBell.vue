@@ -9,7 +9,7 @@ import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import type { AppNotification } from '@/types/notifications'
 
 // Top-right bell: approvals waiting on you, decisions on your requests, and task /
-// project updates. Refreshes every minute and whenever the tab regains focus.
+// project updates. Refreshes every minute while visible and whenever the tab regains focus.
 const router = useRouter()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -27,7 +27,8 @@ const onClickAway = (e: MouseEvent) => {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
 onMounted(() => {
-  timer = setInterval(refresh, 60_000)
+  // Skip while the tab is hidden so a background tab doesn't keep the API awake.
+  timer = setInterval(() => document.visibilityState === 'visible' && refresh(), 60_000)
   document.addEventListener('visibilitychange', onFocus)
   document.addEventListener('click', onClickAway)
 })
