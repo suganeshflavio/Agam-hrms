@@ -1139,4 +1139,31 @@ describe('Screens backed by the API', () => {
     expect(card.text()).toContain('Birthday · today')
     expect(card.text()).toContain('4 years at the company')
   })
+  it('edits and deletes a branch in HR Administration', async () => {
+    const branch = { id: '3', name: 'Madurai', code: 'MDU', address: '', city: 'Madurai', country: 'India', isHeadquarters: false, timezone: 'Asia/Kolkata', activeEmployees: 0 }
+    const fetchMock = stubBackend({
+      'GET /app/branches': [branch],
+      'PATCH /app/branches/3': { ...branch, name: 'Madurai South' },
+      'DELETE /app/branches/3': true,
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/admin')
+    await wrapper.findAll('button').find((b) => b.text().includes('Branches & Locations'))!.trigger('click')
+    await settle()
+
+    await wrapper.find('button[aria-label="Edit Madurai"]').trigger('click')
+    const name = wrapper.find('input[placeholder="e.g. London Office"]')
+    expect((name.element as HTMLInputElement).value).toBe('Madurai')
+    await name.setValue('Madurai South')
+    await wrapper.findAll('button').find((b) => b.text() === 'Save Branch')!.trigger('click')
+    await settle()
+    const patch = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/app/branches/3') && (init as RequestInit).method === 'PATCH')!
+    expect(JSON.parse(String((patch[1] as RequestInit).body)).updates).toMatchObject({ name: 'Madurai South', code: 'MDU' })
+
+    await wrapper.find('button[aria-label="Delete Madurai"]').trigger('click')
+    await settle()
+    await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Delete branch')!.trigger('click')
+    await settle()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/branches/3') && (init as RequestInit).method === 'DELETE')).toBe(true)
+  })
 })
