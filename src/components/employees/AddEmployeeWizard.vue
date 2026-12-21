@@ -6,7 +6,7 @@ import {
   Upload, Trash2, CheckCircle2, AlertTriangle, Pencil,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
-import { useApiMutation, useApiQuery, useAppDispatch } from '@/redux/vueAdapter'
+import { useApiMutation, useApiQuery, useAppDispatch, useAppSelector } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
 import { apiRequest, type ApiError } from '@/services/apiClient'
 import type { Branch, Department, Employee, Grade, Shift, ApprovalWorkflow, RolePermission } from '@/types/hrms'
@@ -83,6 +83,32 @@ if (props.employee) {
     createLogin: false,
   })
 }
+// New-employee drafts: progress is kept in this browser (per signed-in user) so
+// closing the wizard doesn't lose it. Account number and PAN are never stored.
+const DRAFT_SKIP = ['accountNumber', 'panNumber'] as const
+const currentUser = useAppSelector((s) => s.auth.user)
+const draftKey = computed(() => `agam-hrms:onboard-draft:${currentUser.value?.companyCode || ''}:${currentUser.value?.id || ''}`)
+const blankForm = JSON.stringify(form)
+const draftSavedAt = ref<string | null>(null)
+const draftRestored = ref(false)
+const draftFields = () => {
+  const copy: Record<string, unknown> = { ...form }
+  for (const key of DRAFT_SKIP) delete copy[key]
+  return copy
+}
+const clearDraft = () => {
+  try { localStorage.removeItem(draftKey.value) } catch { /* storage unavailable */ }
+  draftSavedAt.value = null
+}
+const readDraft = (): { form: Partial<typeof form>; step: number; savedAt: string } | null => {
+  try {
+    const raw = localStorage.getItem(draftKey.value)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
 const keepHint = (masked?: string) => (masked ? `Leave blank to keep ${masked}` : 'Leave blank to keep the current value')
 
 interface PendingDocument { file: File; title: string; category: string }
@@ -299,6 +325,37 @@ const next = () => {
   step.value = Math.min(step.value + 1, steps.length - 1)
 }
 const back = () => (step.value = Math.max(step.value - 1, 0))
+// Restore a saved draft, then keep saving as the HR user types.
+if (!editing) {
+  const draft = readDraft()
+  if (draft?.form) {
+    for (const key of DRAFT_SKIP) delete (draft.form as Record<string, unknown>)[key]
+    Object.assign(form, draft.form)
+    step.value = Math.min(Math.max(Number(draft.step) || 0, 0), steps.length - 1)
+    draftSavedAt.value = draft.savedAt
+    draftRestored.value = true
+  }
+  watch([() => ({ ...form }), step], () => {
+    if (result.value) return
+    if (JSON.stringify(form) === blankForm && step.value === 0) return clearDraft()
+    const savedAt = new Date().toISOString()
+    try {
+      localStorage.setItem(draftKey.value, JSON.stringify({ form: draftFields(), step: step.value, savedAt }))
+      draftSavedAt.value = savedAt
+    } catch { /* storage full or blocked: drafts are best-effort */ }
+  })
+}
+const discardDraft = () => {
+  clearDraft()
+  Object.assign(form, JSON.parse(blankForm))
+  for (const key of Object.keys(errors)) delete errors[key]
+  step.value = 0
+  draftRestored.value = false
+}
+const savedTime = computed(() =>
+  draftSavedAt.value ? new Date(draftSavedAt.value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+)
+
 const goTo = (index: number) => {
   // Allow jumping back freely; forward only through validated steps.
   for (let i = 0; i < index; i++) {
@@ -389,6 +446,7 @@ const submit = async () => {
     return
   }
   const employee = data as Employee
+  clearDraft()
 
   // Documents are uploaded after the employee exists; failures don't undo the employee.
   let uploaded = 0
@@ -509,6 +567,17 @@ const displayValue = (field: Field) => {
             <span v-if="i < steps.length - 1" class="w-4 h-px bg-slate-200 dark:bg-slate-700"></span>
           </li>
         </ol>
+        <div
+          v-if="draftRestored && !editing"
+          class="mt-3 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-300"
+        >
+          <span>
+            Continuing your saved draft. For security, the bank account number, PAN and attached files aren't saved, so please re-enter them.
+          </span>
+          <button class="font-semibold underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-100" @click="discardDraft">
+            Discard draft &amp; start over
+          </button>
+        </div>
       </div>
 
       <!-- Body -->
@@ -675,6 +744,9 @@ const displayValue = (field: Field) => {
             <ArrowLeft class="w-4 h-4" /> Back
           </button>
           <div class="flex items-center gap-2">
+            <span v-if="!editing && draftSavedAt" class="hidden sm:inline text-[11px] text-slate-400 mr-1">
+              Draft saved {{ savedTime }} — you can close and continue later
+            </span>
             <button
               v-if="steps[step]?.optional" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               @click="step++"

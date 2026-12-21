@@ -1,5 +1,5 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query'
-import { apiRequest, runQuery } from '@/services/apiClient'
+import { apiRequest, runQuery, type ApiError } from '@/services/apiClient'
 import type { AppNotification } from '@/types/notifications'
 import type { MasterDataItem, MasterDataCategory } from '@/types/mdm'
 import type {
@@ -76,6 +76,16 @@ export const API_TAGS = [
     'Policies',
 ] as const
 export type ApiTag = (typeof API_TAGS)[number]
+
+// Admin-only logins (no employee profile) have no personal leave, attendance or
+// tasks. "My own" queries skip the request for them instead of getting a 403.
+const hasOwnProfile = (api: { getState: () => unknown }) =>
+  !!(api.getState() as { auth?: { user?: { employeeId?: string } | null } }).auth?.user?.employeeId
+const NO_EMPLOYEE_PROFILE: ApiError = {
+  status: 403,
+  code: 'no_employee_profile',
+  data: "Your login isn't linked to an employee profile, so there are no personal records to show.",
+}
 
 export const hrmsApi = createApi({
   reducerPath: 'hrmsApi',
@@ -570,7 +580,8 @@ export const hrmsApi = createApi({
       providesTags: ['Attendance'],
     }),
     getAttendanceCalendar: builder.query<AttendanceCalendar, { month?: string; employeeId?: string }>({
-      async queryFn(args) {
+      async queryFn(args, api) {
+        if (!args.employeeId && !hasOwnProfile(api)) return { error: NO_EMPLOYEE_PROFILE }
         return runQuery(() => apiRequest('/app/attendance/calendar', { query: { month: args.month, employeeId: args.employeeId } }))
       },
       providesTags: ['Attendance'],
@@ -584,8 +595,8 @@ export const hrmsApi = createApi({
     }),
     /** Today's clock state; returns null for logins without an employee profile. */
     getPunchState: builder.query<PunchState | null, string>({
-      async queryFn(employeeId) {
-        if (!employeeId) return { data: null }
+      async queryFn(employeeId, api) {
+        if (!employeeId || !hasOwnProfile(api)) return { data: null }
         return runQuery(() => apiRequest('/app/attendance/today'))
       },
       providesTags: ['PunchState'],
@@ -663,7 +674,8 @@ export const hrmsApi = createApi({
     // Todos: view "mine" (assigned to me), "team" (mine + ones I created + my projects' tasks),
     // "assigned" (I assigned to others) or "project" (a project's tasks)
     getTodos: builder.query<Todo[], { view: 'mine' | 'team' | 'assigned' | 'project'; projectId?: string }>({
-      async queryFn({ view, projectId }) {
+      async queryFn({ view, projectId }, api) {
+        if ((view === 'mine' || view === 'team') && !hasOwnProfile(api)) return { data: [] }
         return runQuery(() => apiRequest('/app/todos', { query: { view, projectId } }))
       },
       providesTags: ['Todos'],
@@ -748,7 +760,8 @@ export const hrmsApi = createApi({
     // 5. LEAVE & HOLIDAYS (Release 1)
     // ==========================================
     getLeaveBalances: builder.query<LeaveBalance[], string | void>({
-      async queryFn(employeeId) {
+      async queryFn(employeeId, api) {
+        if (!employeeId && !hasOwnProfile(api)) return { data: [] }
         return runQuery(() => apiRequest('/app/leave_balances', { query: { employeeId: employeeId || undefined } }))
       },
       providesTags: ['Leaves'],
