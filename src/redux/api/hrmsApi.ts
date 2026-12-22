@@ -1,6 +1,5 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query'
 import { apiRequest, runQuery, type ApiError } from '@/services/apiClient'
-import { takeFromBootstrap } from '@/services/bootstrap'
 import type { AppNotification } from '@/types/notifications'
 import type { MasterDataItem, MasterDataCategory } from '@/types/mdm'
 import type {
@@ -106,8 +105,6 @@ export const hrmsApi = createApi({
     // ==========================================
     getCompany: builder.query<CompanyInfo, void>({
       async queryFn() {
-        const boot = await takeFromBootstrap('company')
-        if (boot !== undefined) return { data: boot as never }
         return runQuery(() => apiRequest('/app/company'))
       },
       providesTags: ['Company'],
@@ -120,8 +117,6 @@ export const hrmsApi = createApi({
     }),
     getBranches: builder.query<Branch[], void>({
       async queryFn() {
-        const boot = await takeFromBootstrap('branches')
-        if (boot !== undefined) return { data: boot as never }
         return runQuery(() => apiRequest('/app/branches'))
       },
       providesTags: ['Branches'],
@@ -146,8 +141,6 @@ export const hrmsApi = createApi({
     }),
     getDepartments: builder.query<Department[], void>({
       async queryFn() {
-        const boot = await takeFromBootstrap('departments')
-        if (boot !== undefined) return { data: boot as never }
         return runQuery(() => apiRequest('/app/departments'))
       },
       providesTags: ['Departments'],
@@ -160,8 +153,6 @@ export const hrmsApi = createApi({
     }),
     getDesignations: builder.query<Designation[], void>({
       async queryFn() {
-        const boot = await takeFromBootstrap('designations')
-        if (boot !== undefined) return { data: boot as never }
         return runQuery(() => apiRequest('/app/designations'))
       },
       providesTags: ['Designations'],
@@ -174,8 +165,6 @@ export const hrmsApi = createApi({
     }),
     getGrades: builder.query<Grade[], void>({
       async queryFn() {
-        const boot = await takeFromBootstrap('grades')
-        if (boot !== undefined) return { data: boot as never }
         return runQuery(() => apiRequest('/app/grades'))
       },
       providesTags: ['Designations'],
@@ -556,8 +545,6 @@ export const hrmsApi = createApi({
     // ==========================================
     getShifts: builder.query<Shift[], void>({
       async queryFn() {
-        const boot = await takeFromBootstrap('shifts')
-        if (boot !== undefined) return { data: boot as never }
         return runQuery(() => apiRequest('/app/shifts'))
       },
       providesTags: ['Shifts'],
@@ -942,8 +929,6 @@ export const hrmsApi = createApi({
     }),
     getUnreadNotificationCount: builder.query<{ unread_count: number }, void>({
       async queryFn() {
-        const boot = await takeFromBootstrap<number>('unreadCount')
-        if (boot !== undefined) return { data: { unread_count: boot } }
         return runQuery(() => apiRequest('/notifications/unread_count'))
       },
       providesTags: ['Notifications'],
