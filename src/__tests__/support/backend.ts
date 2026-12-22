@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { store } from '@/redux/store'
 import { loginSuccess, logout } from '@/redux/slices/authSlice'
 import { hrmsApi } from '@/redux/api/hrmsApi'
+import { setRequestBatching } from '@/services/apiClient'
 import type { AuthUser, SystemRoleType, UserPermission } from '@/types/auth'
 
 type Routes = Record<string, unknown>
@@ -105,6 +106,8 @@ const defaults: Routes = {
 
 /** Replaces fetch with canned `{ status: 'success', data }` responses. Returns the mock for assertions. */
 export function stubBackend(overrides: Routes = {}) {
+  // Screen tests assert individual requests; batching has its own tests (Batching.spec.ts).
+  setRequestBatching(false)
   const routes = { ...defaults, ...overrides }
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
