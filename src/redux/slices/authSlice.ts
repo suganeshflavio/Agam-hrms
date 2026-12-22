@@ -12,6 +12,9 @@ const getSavedUser = (): AuthUser | null => {
   }
 }
 
+// When the stored user was last confirmed by the backend (login, token refresh or /app/session).
+export const USER_CHECKED_AT_KEY = 'agam_auth_user_checked_at'
+
 const initialUser = getSavedUser()
 const initialToken = tokenStore.get()
 
@@ -33,6 +36,7 @@ export const authSlice = createSlice({
       state.token = action.payload.token
       state.loginTime = new Date().toISOString()
       localStorage.setItem('agam_auth_user', JSON.stringify(action.payload.user))
+      localStorage.setItem(USER_CHECKED_AT_KEY, String(Date.now()))
       tokenStore.set(action.payload.token, action.payload.expiresAt)
     },
     // Fresh permissions from the backend (e.g. after HR edits a role).
@@ -40,12 +44,14 @@ export const authSlice = createSlice({
       if (!state.isAuthenticated) return
       state.user = action.payload
       localStorage.setItem('agam_auth_user', JSON.stringify(action.payload))
+      localStorage.setItem(USER_CHECKED_AT_KEY, String(Date.now()))
     },
     logout: (state) => {
       state.isAuthenticated = false
       state.user = null
       state.token = null
       localStorage.removeItem('agam_auth_user')
+      localStorage.removeItem(USER_CHECKED_AT_KEY)
       tokenStore.clear()
     },
   },
