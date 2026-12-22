@@ -34,6 +34,8 @@ export function useAppDispatch(): AppDispatch {
 export function useApiQuery<TData = any, TArgs = any>(
   endpoint: any,
   args?: Ref<TArgs> | (() => TArgs) | TArgs,
+  // skip: while true no request is made (e.g. a list shown only in an open panel).
+  options: { skip?: () => boolean } = {},
 ) {
   const getArgsValue = (): TArgs => {
     if (typeof args === 'function') {
@@ -58,6 +60,10 @@ export function useApiQuery<TData = any, TArgs = any>(
   let currentSubscription: any = null
 
   const runQuery = () => {
+    if (options.skip?.()) {
+      isLoading.value = false
+      return
+    }
     isFetching.value = true
     const queryArgs = getArgsValue()
 
@@ -96,6 +102,7 @@ export function useApiQuery<TData = any, TArgs = any>(
   }
 
   runQuery()
+  if (options.skip) watch(options.skip, (skipped) => { if (!skipped) runQuery() })
 
   // Subscribe to changes in the RTK query cache
   const unsubscribeStore = store.subscribe(() => {

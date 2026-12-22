@@ -3,7 +3,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import App from '../App.vue'
 import MasterDataView from '../views/MasterDataView.vue'
 import router from '../router'
-import { makeUser, signIn, signOut, stubBackend } from './support/backend'
+import { fixtures, makeUser, signIn, signOut, stubBackend } from './support/backend'
 
 // Screens render backend data only; every response here comes from the test stub.
 const settle = async () => {
@@ -232,6 +232,37 @@ describe('Screens backed by the API', () => {
     expect(body.updates).not.toHaveProperty('panNumber')
     expect(body.updates).not.toHaveProperty('createLogin')
     expect(wrapper.text()).toContain('details were updated')
+  })
+
+  it('loads the session, reference lists and badge count with one bootstrap request', async () => {
+    const user = makeUser('Super Admin')
+    const fetchMock = stubBackend({
+      'GET /app/bootstrap': {
+        session: user, company: fixtures.company, branches: fixtures.branches, departments: fixtures.departments,
+        designations: [], grades: [], shifts: [], unreadCount: 3,
+      },
+    })
+    signIn(user)
+    wrapper = await mountAt('/employees')
+    const paths = fetchMock.mock.calls.map(([url]) => new URL(String(url), 'http://localhost').pathname.replace(/^\/api\/v1/, ''))
+
+    expect(paths.filter((p) => p === '/app/bootstrap')).toHaveLength(1)
+    for (const replaced of ['/app/session', '/app/company', '/app/branches', '/app/departments', '/notifications/unread_count']) {
+      expect(paths, replaced).not.toContain(replaced)
+    }
+    // The bell's list is only fetched once the panel is opened.
+    expect(paths).not.toContain('/notifications')
+    expect(wrapper.text()).toContain('Engineering') // departments from the bootstrap still fill the screen
+  })
+
+  it('falls back to the individual requests when the bootstrap request fails', async () => {
+    const fetchMock = stubBackend({})
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/employees')
+    const paths = fetchMock.mock.calls.map(([url]) => new URL(String(url), 'http://localhost').pathname.replace(/^\/api\/v1/, ''))
+    expect(paths).toContain('/app/bootstrap')
+    expect(paths).toContain('/app/branches')
+    expect(paths).toContain('/app/departments')
   })
 
   it('opens Probation, Documents and Exit pages from the HR Tools dropdown', async () => {
