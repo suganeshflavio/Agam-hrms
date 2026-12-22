@@ -68,7 +68,7 @@ const navSections = computed(() => {
       badge: 'Active',
       items: [
         { name: 'HR Administration', path: '/admin', icon: ShieldCheck, permission: 'admin' },
-        { name: 'Employee Onboarding', path: '/employees', icon: Users, permission: 'employees' },
+        { name: 'Onboarding', path: '/employees', icon: Users, permission: 'employees' },
         { name: 'Attendance & Shifts', path: '/attendance', icon: Clock, permission: 'attendance', selfService: true },
         { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
         { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },

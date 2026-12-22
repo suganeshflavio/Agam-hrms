@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import EmployeeAvatar from '@/components/common/EmployeeAvatar.vue'
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   UserPlus,
@@ -23,6 +23,8 @@ import {
   LogOut,
   FolderOpen,
   BadgeCheck,
+  ChevronDown,
+  Wrench,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
@@ -35,6 +37,33 @@ import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 const router = useRouter()
+
+// "HR Tools" dropdown in the header.
+const hrTools = [
+  { label: 'Probation Reviews', hint: 'Confirm or extend probation', path: '/probation', icon: BadgeCheck },
+  { label: 'Document Library', hint: 'Employee documents and letters', path: '/documents', icon: FolderOpen },
+  { label: 'Exit Management', hint: 'Resignations, clearance and settlement', path: '/exits', icon: LogOut },
+]
+const toolsOpen = ref(false)
+const toolsMenu = ref<HTMLElement | null>(null)
+const openTool = (path: string) => {
+  toolsOpen.value = false
+  router.push(path)
+}
+const closeToolsOnOutside = (e: MouseEvent) => {
+  if (toolsOpen.value && toolsMenu.value && !toolsMenu.value.contains(e.target as Node)) toolsOpen.value = false
+}
+const closeToolsOnEscape = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') toolsOpen.value = false
+}
+onMounted(() => {
+  document.addEventListener('click', closeToolsOnOutside)
+  document.addEventListener('keydown', closeToolsOnEscape)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', closeToolsOnOutside)
+  document.removeEventListener('keydown', closeToolsOnEscape)
+})
 const { formatMoney } = useMoney()
 // Access follows HR Administration -> Roles & Permissions ("Employee Onboarding" row).
 const { user: currentUser, can } = usePermissions()
@@ -205,52 +234,62 @@ const exportToCsv = () => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 sm:justify-end">
         <!-- Scope Badge -->
         <span
           v-if="canViewAll"
-          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold"
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold"
         >
           <ShieldCheck class="w-3.5 h-3.5" />
           <span>All Company Data</span>
         </span>
         <span
           v-else
-          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950 text-[#0e6db3] dark:text-[#38a5e4] border border-blue-200 dark:border-blue-800 text-xs font-semibold"
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap bg-blue-50 dark:bg-blue-950 text-[#0e6db3] dark:text-[#38a5e4] border border-blue-200 dark:border-blue-800 text-xs font-semibold"
         >
           <Building class="w-3.5 h-3.5" />
           <span>My Team Only</span>
         </span>
 
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          @click="router.push('/probation')"
-        >
-          <BadgeCheck class="w-3.5 h-3.5" />
-          <span>Probation Reviews</span>
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          @click="router.push('/documents')"
-        >
-          <FolderOpen class="w-3.5 h-3.5" />
-          <span>Document Library</span>
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          @click="router.push('/exits')"
-        >
-          <LogOut class="w-3.5 h-3.5" />
-          <span>Exit Management</span>
-        </button>
+        <!-- HR Tools: one dropdown for the related employee pages -->
+        <div ref="toolsMenu" class="relative">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+            :aria-expanded="toolsOpen"
+            aria-haspopup="menu"
+            @click="toolsOpen = !toolsOpen"
+          >
+            <Wrench class="w-4 h-4" />
+            <span>HR Tools</span>
+            <ChevronDown class="w-3.5 h-3.5 transition-transform" :class="toolsOpen ? 'rotate-180' : ''" />
+          </button>
+          <div
+            v-if="toolsOpen"
+            role="menu"
+            class="absolute right-0 z-30 mt-2 w-64 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl"
+          >
+            <button
+              v-for="tool in hrTools"
+              :key="tool.path"
+              type="button"
+              role="menuitem"
+              class="w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              @click="openTool(tool.path)"
+            >
+              <component :is="tool.icon" class="w-4 h-4 mt-0.5 text-[#1989d9] shrink-0" />
+              <span>
+                <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">{{ tool.label }}</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ tool.hint }}</span>
+              </span>
+            </button>
+          </div>
+        </div>
 
         <button
           v-if="can('employees', 'export')"
           @click="exportToCsv"
-          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl whitespace-nowrap bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
         >
           <Download class="w-4 h-4" />
           <span>Export CSV</span>
@@ -258,7 +297,7 @@ const exportToCsv = () => {
         <button
           v-if="can('employees', 'create')"
           @click="isModalOpen = true"
-          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1989d9] hover:bg-[#0e6db3] text-white font-semibold text-xs shadow-md shadow-[#1989d9]/20 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl whitespace-nowrap bg-[#1989d9] hover:bg-[#0e6db3] text-white font-semibold text-xs shadow-md shadow-[#1989d9]/20 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           <UserPlus class="w-4 h-4" />
           <span>Add Employee</span>
