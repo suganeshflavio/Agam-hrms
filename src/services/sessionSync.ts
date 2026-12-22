@@ -7,10 +7,15 @@ import type { AuthUser } from '@/types/auth'
 
 const REFRESH_EVERY_MS = 5 * 60 * 1000
 let started = false
+// Tab switches and window focus fire together and often; refresh at most once a minute for them.
+const FOCUS_REFRESH_GAP_MS = 60 * 1000
+let lastRefresh = 0
 
 /** Re-reads the signed-in user's role and permissions from the backend. */
-export async function refreshSession() {
+export async function refreshSession({ fromFocus = false } = {}) {
   if (!store.getState().auth.isAuthenticated || !tokenStore.get()) return
+  if (fromFocus && Date.now() - lastRefresh < FOCUS_REFRESH_GAP_MS) return
+  lastRefresh = Date.now()
   try {
     const user = await apiRequest<AuthUser>('/app/session')
     const before = JSON.stringify(store.getState().auth.user?.permissions)
@@ -26,13 +31,13 @@ export function startSessionSync() {
   if (started || typeof window === 'undefined') return
   started = true
   void refreshSession()
-  window.addEventListener('focus', () => void refreshSession())
+  window.addEventListener('focus', () => void refreshSession({ fromFocus: true }))
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refreshSession()
+    if (document.visibilityState === 'visible') void refreshSession({ fromFocus: true })
   })
   // Hidden tabs and idle users skip the timer; they refresh on return instead.
   window.setInterval(() => {
     if (shouldPoll()) void refreshSession()
   }, REFRESH_EVERY_MS)
-  onReturnFromIdle(() => void refreshSession())
+  onReturnFromIdle(() => void refreshSession({ fromFocus: true }))
 }
