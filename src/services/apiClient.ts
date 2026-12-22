@@ -87,6 +87,71 @@ export interface RequestOptions {
   auth?: boolean
 }
 
+// ------------------------------------------------------------ request batching
+// Reads (GET) a screen makes at the same moment are sent together to
+// POST /app/batch, which runs each through its normal endpoint and returns
+// every result. Each caller still gets exactly its own response or error. If
+// the batch call itself fails, the reads are sent one by one as before.
+const BATCH_WINDOW_MS = 10
+const MAX_BATCH = 20
+let batchingEnabled = true
+let batchQueue: { path: string; resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = []
+let batchTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Turns batching on or off (tests use it to assert individual requests). */
+export const setRequestBatching = (enabled: boolean) => {
+  batchingEnabled = enabled
+}
+
+const enqueueRead = (path: string) =>
+  new Promise((resolve, reject) => {
+    batchQueue.push({ path, resolve, reject })
+    if (batchQueue.length >= MAX_BATCH) void flushReads()
+    else batchTimer ??= setTimeout(() => void flushReads(), BATCH_WINDOW_MS)
+  })
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- backend envelope
+const settle = (item: (typeof batchQueue)[number], status: number, body: any) => {
+  if (status >= 200 && status < 300) return item.resolve(body?.data)
+  if (status === 401) {
+    tokenStore.clear()
+    onUnauthorized?.()
+  }
+  if (status === 403) onForbidden?.()
+  const message = body?.message || (Array.isArray(body?.errors) ? body.errors.join(', ') : '') || `Request failed (${status})`
+  item.reject({ status, data: message, code: body?.code } as ApiError)
+}
+
+async function flushReads() {
+  if (batchTimer) clearTimeout(batchTimer)
+  batchTimer = null
+  const items = batchQueue.splice(0, MAX_BATCH)
+  if (batchQueue.length) batchTimer = setTimeout(() => void flushReads(), 0)
+  if (!items.length) return
+  const oneByOne = () => items.forEach((i) => sendRequest(i.path, 'GET', undefined, true).then(i.resolve, i.reject))
+  if (items.length === 1) return oneByOne()
+
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}/app/batch`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${tokenStore.get()}` },
+      body: JSON.stringify({ requests: items.map((i) => i.path) }),
+    })
+  } catch {
+    return oneByOne()
+  }
+  if (res.status === 401) return items.forEach((i) => settle(i, 401, { message: 'Your session has expired. Please sign in again.' }))
+  if (!res.ok) {
+    if (res.status === 404) batchingEnabled = false // server without /app/batch: stop trying
+    return oneByOne()
+  }
+  const json = await res.json().catch(() => null)
+  const results = json?.data
+  if (!Array.isArray(results) || results.length !== items.length) return oneByOne()
+  items.forEach((item, index) => settle(item, results[index].status, results[index].body))
+}
+
 /** Performs a request and returns the `data` field of the backend envelope. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- default lets runQuery infer T from the endpoint's result type
 export async function apiRequest<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -99,7 +164,14 @@ export async function apiRequest<T = any>(path: string, options: RequestOptions 
   Object.entries(query || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
   })
-  const url = `${API_BASE_URL}${path}${params.toString() ? `?${params}` : ''}`
+  const fullPath = `${path}${params.toString() ? `?${params}` : ''}`
+  if (method === 'GET' && auth && body === undefined && batchingEnabled) return enqueueRead(fullPath) as Promise<T>
+  return sendRequest<T>(fullPath, method, body, auth)
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function sendRequest<T = any>(fullPath: string, method: string, body: unknown, auth: boolean): Promise<T> {
+  const url = `${API_BASE_URL}${fullPath}`
 
   const headers: Record<string, string> = { Accept: 'application/json' }
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
