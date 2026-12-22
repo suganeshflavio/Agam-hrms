@@ -10,23 +10,30 @@ import { onReturnFromIdle, shouldPoll } from '@/services/activity'
 import type { AppNotification } from '@/types/notifications'
 
 // Top-right bell: approvals waiting on you, decisions on your requests, and task /
-// project updates. Refreshes every minute while visible and whenever the tab regains focus.
+// project updates. The badge count is checked every 5 minutes while someone is using the
+// app (and on their return after being idle); the list loads only when the bell is opened.
 const router = useRouter()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 
-const { data: notifications, isLoading } = useApiQuery<AppNotification[]>(hrmsApi.endpoints.getNotifications)
+// The list is only loaded while the panel is open; the badge count is polled on its own.
+const { data: notifications, isLoading } = useApiQuery<AppNotification[]>(
+  hrmsApi.endpoints.getNotifications, undefined, { skip: () => !open.value },
+)
 const { data: unread } = useApiQuery<{ unread_count: number }>(hrmsApi.endpoints.getUnreadNotificationCount)
 const [markRead] = useApiMutation(hrmsApi.endpoints.markNotificationRead)
 const [markAllRead, { isLoading: markingAll }] = useApiMutation(hrmsApi.endpoints.markAllNotificationsRead)
 const unreadCount = computed(() => unread.value?.unread_count ?? 0)
 
-const refresh = () => store.dispatch(hrmsApi.util.invalidateTags(['Notifications']))
+// The badge count always; the list only when the panel is open.
+const refresh = () => {
+  store.dispatch(hrmsApi.endpoints.getUnreadNotificationCount.initiate(undefined, { subscribe: false, forceRefetch: true }))
+  if (open.value) store.dispatch(hrmsApi.endpoints.getNotifications.initiate(undefined, { subscribe: false, forceRefetch: true }))
+}
 let timer: ReturnType<typeof setInterval> | undefined
 let stopIdleWatch: (() => void) | undefined
 // Checked every 5 minutes; opening the bell or coming back to the tab refreshes at once.
 const POLL_EVERY_MS = 5 * 60_000
-const onFocus = () => document.visibilityState === 'visible' && refresh()
 const onClickAway = (e: MouseEvent) => {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
@@ -35,13 +42,11 @@ onMounted(() => {
   // screen doesn't keep the API awake; catch up as soon as the user is back.
   timer = setInterval(() => shouldPoll() && refresh(), POLL_EVERY_MS)
   stopIdleWatch = onReturnFromIdle(refresh)
-  document.addEventListener('visibilitychange', onFocus)
   document.addEventListener('click', onClickAway)
 })
 onUnmounted(() => {
   clearInterval(timer)
   stopIdleWatch?.()
-  document.removeEventListener('visibilitychange', onFocus)
   document.removeEventListener('click', onClickAway)
 })
 const toggle = () => {
