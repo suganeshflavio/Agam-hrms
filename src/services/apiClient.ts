@@ -26,6 +26,17 @@ export const setUnauthorizedHandler = (handler: UnauthorizedHandler) => {
   onUnauthorized = handler
 }
 
+// The token refresh also returns the signed-in user, and a 403 may mean the
+// user's permissions changed; sessionSync registers handlers for both.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- AuthUser lives in types/auth; kept loose to avoid a cycle
+let onSessionUser: ((user: any) => void) | null = null
+let onForbidden: (() => void) | null = null
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const setSessionHandlers = (handlers: { user: (user: any) => void; forbidden: () => void }) => {
+  onSessionUser = handlers.user
+  onForbidden = handlers.forbidden
+}
+
 export const tokenStore = {
   get: (): string | null => localStorage.getItem(TOKEN_KEY),
   expiresAt: (): number => Number(new Date(localStorage.getItem(EXPIRES_KEY) || 0)),
@@ -60,6 +71,7 @@ const refreshIfNeeded = async () => {
       if (!res.ok) return
       const body = await res.json()
       tokenStore.set(body.data.token, body.data.expires_at)
+      if (body.data.app_user) onSessionUser?.(body.data.app_user)
     })
     .catch(() => undefined)
     .finally(() => {
@@ -110,6 +122,7 @@ export async function apiRequest<T = any>(path: string, options: RequestOptions 
     tokenStore.clear()
     onUnauthorized?.()
   }
+  if (res.status === 403 && auth) onForbidden?.()
   if (!res.ok) throw await toError(res)
 
   const json = await res.json().catch(() => ({}))

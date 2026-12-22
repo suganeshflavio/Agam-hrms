@@ -1,43 +1,49 @@
 import { store } from '@/redux/store'
-import { sessionRefreshed } from '@/redux/slices/authSlice'
+import { sessionRefreshed, USER_CHECKED_AT_KEY } from '@/redux/slices/authSlice'
 import { hrmsApi } from '@/redux/api/hrmsApi'
-import { apiRequest, tokenStore } from '@/services/apiClient'
-import { onReturnFromIdle, shouldPoll } from '@/services/activity'
+import { apiRequest, setSessionHandlers, tokenStore } from '@/services/apiClient'
 import type { AuthUser } from '@/types/auth'
 
-const REFRESH_EVERY_MS = 5 * 60 * 1000
+// The signed-in user (role, permissions, data scope) is stored at login and kept
+// current without polling /app/session:
+// - the token refresh (about every 10 minutes while the app is in use) returns it;
+// - a 403 re-reads it, in case the user's access was just changed;
+// - a page load re-reads it only when the stored copy is older than STALE_AFTER_MS;
+// - Admin calls refreshSession() after a role change.
+// A disabled account is signed out by the 401 on its next request.
+const STALE_AFTER_MS = 10 * 60 * 1000
+const FORBIDDEN_REFRESH_GAP_MS = 60 * 1000
 let started = false
-// Tab switches and window focus fire together and often; refresh at most once a minute for them.
-const FOCUS_REFRESH_GAP_MS = 60 * 1000
-let lastRefresh = 0
+let lastForbiddenRefresh = 0
+
+function applyUser(user: AuthUser) {
+  if (!store.getState().auth.isAuthenticated) return
+  const before = JSON.stringify(store.getState().auth.user?.permissions)
+  store.dispatch(sessionRefreshed(user))
+  if (JSON.stringify(user.permissions) !== before) store.dispatch(hrmsApi.util.invalidateTags(['Roles']))
+}
 
 /** Re-reads the signed-in user's role and permissions from the backend. */
-export async function refreshSession({ fromFocus = false } = {}) {
+export async function refreshSession() {
   if (!store.getState().auth.isAuthenticated || !tokenStore.get()) return
-  if (fromFocus && Date.now() - lastRefresh < FOCUS_REFRESH_GAP_MS) return
-  lastRefresh = Date.now()
   try {
-    const user = await apiRequest<AuthUser>('/app/session')
-    const before = JSON.stringify(store.getState().auth.user?.permissions)
-    store.dispatch(sessionRefreshed(user))
-    if (JSON.stringify(user.permissions) !== before) store.dispatch(hrmsApi.util.invalidateTags(['Roles']))
+    applyUser(await apiRequest<AuthUser>('/app/session'))
   } catch {
     // 401s sign the user out via the API client; other errors keep the current session.
   }
 }
 
-/** Keeps permissions current: on start, when the tab regains focus, and every few minutes. */
 export function startSessionSync() {
   if (started || typeof window === 'undefined') return
   started = true
-  void refreshSession()
-  window.addEventListener('focus', () => void refreshSession({ fromFocus: true }))
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refreshSession({ fromFocus: true })
+  setSessionHandlers({
+    user: (user: AuthUser) => applyUser(user),
+    forbidden: () => {
+      if (Date.now() - lastForbiddenRefresh < FORBIDDEN_REFRESH_GAP_MS) return
+      lastForbiddenRefresh = Date.now()
+      void refreshSession()
+    },
   })
-  // Hidden tabs and idle users skip the timer; they refresh on return instead.
-  window.setInterval(() => {
-    if (shouldPoll()) void refreshSession()
-  }, REFRESH_EVERY_MS)
-  onReturnFromIdle(() => void refreshSession({ fromFocus: true }))
+  const checkedAt = Number(localStorage.getItem(USER_CHECKED_AT_KEY) || 0)
+  if (Date.now() - checkedAt > STALE_AFTER_MS) void refreshSession()
 }
