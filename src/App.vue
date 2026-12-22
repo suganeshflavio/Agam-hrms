@@ -4,9 +4,12 @@ import { RouterView, useRoute } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { useTheme } from '@/composables/useTheme'
 import { startSessionSync } from '@/services/sessionSync'
+import { startBootstrap } from '@/services/bootstrap'
 
 const route = useRoute()
 const { initTheme } = useTheme()
+// Start the one-request bootstrap before the pages mount and ask for the same data.
+startBootstrap()
 
 onMounted(() => {
   initTheme()
