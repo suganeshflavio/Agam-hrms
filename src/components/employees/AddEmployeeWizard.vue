@@ -158,53 +158,81 @@ const permanentPayload = () =>
     ? { line: form.permanentLine.trim(), city: form.permanentCity.trim(), state: form.permanentState.trim(), postalCode: form.permanentPostalCode.trim(), country: form.permanentCountry.trim() }
     : { line: '', city: '', state: '', postalCode: '', country: '' }
 const noticePayload = () => (String(form.noticePeriodDays).trim() === '' ? '' : Number(form.noticePeriodDays))
-const emailRule = (v: string) => (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Enter a valid email address' : null)
+const emailRule = (v: string) =>
+  v.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Enter a valid email address' : null
+// Letters in any script plus space . ' -
+const nameRule = (max = 50) => (v: string) =>
+  v.length > max ? `Must be ${max} characters or fewer`
+    : !/^\p{L}[\p{L}\p{M} .'-]*$/u.test(v) ? 'Use letters only (spaces, . \' - allowed)' : null
+const placeRule = (v: string) =>
+  v.length > 50 ? 'Must be 50 characters or fewer' : !/^\p{L}[\p{L}\p{M} .'-]*$/u.test(v) ? 'Use letters only' : null
+const maxLength = (max: number) => (v: string) => (v.length > max ? `Must be ${max} characters or fewer` : null)
+// Indian mobile (10 digits starting 6-9, optional +91 / 0 prefix); other
+// countries must start with + and the country code (10-15 digits).
+const mobileRule = (v: string) => {
+  if (!/^\+?[\d\s()-]+$/.test(v)) return 'Enter a valid mobile number'
+  const digits = v.replace(/\D/g, '')
+  if (v.startsWith('+') && !v.startsWith('+91')) return digits.length >= 10 && digits.length <= 15 ? null : 'Enter a valid mobile number'
+  const local = digits.replace(/^(91|0)(?=\d{10}$)/, '')
+  return /^[6-9]\d{9}$/.test(local) ? null : 'Enter a valid 10-digit mobile number'
+}
+const isRealDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+const yearsAfter = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`
+const postalRule = (country: () => string) => (v: string) =>
+  /india/i.test(country() || 'India')
+    ? (/^[1-9]\d{5}$/.test(v) ? null : 'Enter a 6-digit PIN code')
+    : (/^[A-Za-z0-9][A-Za-z0-9 -]{1,8}[A-Za-z0-9]$/.test(v) ? null : 'Enter a valid postal code')
+const MAX_SALARY = 1_000_000_000
 
 const sections: { title: string; fields: Field[] }[][] = [
   [
     {
       title: 'Basic details',
       fields: [
-        { key: 'firstName', label: 'First Name', required: true, placeholder: 'Enter your first name' },
-        { key: 'middleName', label: 'Middle Name', placeholder: 'Enter your middle name' },
-        { key: 'lastName', label: 'Last Name', required: true, placeholder: 'Enter your last name' },
+        { key: 'firstName', label: 'First Name', required: true, placeholder: 'Enter your first name', validate: nameRule() },
+        { key: 'middleName', label: 'Middle Name', placeholder: 'Enter your middle name', validate: nameRule() },
+        { key: 'lastName', label: 'Last Name', required: true, placeholder: 'Enter your last name', validate: nameRule() },
         { key: 'dateOfBirth', label: 'Date of Birth', type: 'date', required: !editing,
-          validate: (v) => (v && v > minimumBirthDate ? 'Employee must be at least 16 years old' : null) },
+          validate: (v) => (!isRealDate(v) || v < '1900-01-01' ? 'Enter a valid date of birth'
+            : v > minimumBirthDate ? 'Employee must be at least 16 years old' : null) },
         { key: 'gender', label: 'Gender', type: 'select', required: !editing, options: () => opt(['Male', 'Female', 'Non-binary', 'Other', 'Prefer not to say']) },
         { key: 'maritalStatus', label: 'Marital Status', type: 'select', options: () => opt(['Single', 'Married', 'Divorced', 'Widowed', 'Prefer not to say']) },
-        { key: 'nationality', label: 'Nationality', placeholder: 'e.g. Indian' },
+        { key: 'nationality', label: 'Nationality', placeholder: 'e.g. Indian', validate: placeRule },
         { key: 'phone', label: 'Mobile Phone', type: 'tel', required: !editing, placeholder: '+91 98765 43210',
-          validate: (v) => (v.replace(/\D/g, '').length < 8 ? 'Enter a valid phone number' : null) },
+          validate: mobileRule },
         { key: 'personalEmail', label: 'Personal Email', type: 'email', placeholder: 'name@gmail.com', validate: emailRule },
       ],
     },
     {
       title: 'Residential address',
       fields: [
-        { key: 'address', label: 'Address Line', required: !editing, placeholder: 'House / street / area', wide: true },
-        { key: 'city', label: 'City', required: !editing },
-        { key: 'state', label: 'State / Province' },
-        { key: 'postalCode', label: 'Postal Code' },
-        { key: 'country', label: 'Country', required: !editing, placeholder: 'e.g. India' },
+        { key: 'address', label: 'Address Line', required: !editing, placeholder: 'House / street / area', wide: true, validate: maxLength(500) },
+        { key: 'city', label: 'City', required: !editing, validate: placeRule },
+        { key: 'state', label: 'State / Province', validate: placeRule },
+        { key: 'postalCode', label: 'Postal Code', validate: postalRule(() => form.country) },
+        { key: 'country', label: 'Country', required: !editing, placeholder: 'e.g. India', validate: placeRule },
       ],
     },
     {
       title: 'Permanent address',
       fields: [
         { key: 'permanentSame', label: 'Same as residential address?', type: 'select', options: () => opt(['Yes', 'No']) },
-        { key: 'permanentLine', label: 'Address Line', wide: true, required: true, visible: () => form.permanentSame === 'No' },
-        { key: 'permanentCity', label: 'City', visible: () => form.permanentSame === 'No' },
-        { key: 'permanentState', label: 'State / Province', visible: () => form.permanentSame === 'No' },
-        { key: 'permanentPostalCode', label: 'Postal Code', visible: () => form.permanentSame === 'No' },
-        { key: 'permanentCountry', label: 'Country', visible: () => form.permanentSame === 'No' },
+        { key: 'permanentLine', label: 'Address Line', wide: true, required: true, visible: () => form.permanentSame === 'No', validate: maxLength(500) },
+        { key: 'permanentCity', label: 'City', visible: () => form.permanentSame === 'No', validate: placeRule },
+        { key: 'permanentState', label: 'State / Province', visible: () => form.permanentSame === 'No', validate: placeRule },
+        { key: 'permanentPostalCode', label: 'Postal Code', visible: () => form.permanentSame === 'No',
+          validate: postalRule(() => form.permanentCountry || form.country) },
+        { key: 'permanentCountry', label: 'Country', visible: () => form.permanentSame === 'No', validate: placeRule },
       ],
     },
     {
       title: 'Emergency contact',
       fields: [
-        { key: 'emergencyName', label: 'Contact Name' },
-        { key: 'emergencyRelation', label: 'Relationship', placeholder: 'e.g. Spouse' },
-        { key: 'emergencyPhone', label: 'Contact Phone', type: 'tel' },
+        { key: 'emergencyName', label: 'Contact Name', validate: nameRule(100) },
+        { key: 'emergencyRelation', label: 'Relationship', placeholder: 'e.g. Spouse', validate: placeRule },
+        { key: 'emergencyPhone', label: 'Contact Phone', type: 'tel', placeholder: '+91 98765 43210',
+          validate: (v) => mobileRule(v) || (v.replace(/\D/g, '').slice(-10) === form.phone.replace(/\D/g, '').slice(-10)
+            ? 'Use a different number from the employee\'s own mobile' : null) },
       ],
     },
   ],
@@ -214,7 +242,7 @@ const sections: { title: string; fields: Field[] }[][] = [
       fields: [
         { key: 'email', label: 'Work Email', type: 'email', required: true, placeholder: 'name@company.com', validate: emailRule },
         { key: 'department', label: 'Department', type: 'select', required: true, options: () => departmentOptions.value },
-        { key: 'designation', label: 'Designation', required: true, placeholder: 'e.g. Software Engineer' },
+        { key: 'designation', label: 'Designation', required: true, placeholder: 'e.g. Software Engineer', validate: maxLength(100) },
         { key: 'branch', label: 'Branch / Location', type: 'select', required: true, options: () => branchOptions.value },
         { key: 'grade', label: 'Salary Grade', type: 'select', options: () => gradeOptions.value },
         { key: 'employmentType', label: 'Employment Type', type: 'select', required: true, options: () => opt(['Full-time', 'Part-time', 'Contract', 'Intern']) },
@@ -224,13 +252,17 @@ const sections: { title: string; fields: Field[] }[][] = [
       title: 'Dates & compensation',
       fields: [
         { key: 'status', label: 'Status', type: 'select', required: true, options: () => opt(editing ? EDIT_STATUSES : NEW_STATUSES) },
-        { key: 'joiningDate', label: 'Joining Date', type: 'date', required: true },
+        { key: 'joiningDate', label: 'Joining Date', type: 'date', required: true,
+          validate: (v) => (!isRealDate(v) || v < '1950-01-01' || v > yearsAfter(today, 1) ? 'Enter a valid joining date'
+            : form.dateOfBirth && isRealDate(form.dateOfBirth) && v < yearsAfter(form.dateOfBirth, 14) ? 'Joining date must be after the employee turns 14' : null) },
         { key: 'probationEndDate', label: 'Probation End Date', type: 'date', visible: () => form.status === 'Probation',
-          validate: (v) => (v && v <= form.joiningDate ? 'Must be after the joining date' : null) },
+          validate: (v) => (!isRealDate(v) ? 'Enter a valid date' : v <= form.joiningDate ? 'Must be after the joining date'
+            : form.joiningDate && v > yearsAfter(form.joiningDate, 5) ? 'Must be within 5 years of joining' : null) },
         { key: 'noticePeriodDays', label: 'Notice Period (days)', type: 'number', placeholder: 'Company default',
           validate: (v) => (Number(v) < 0 || Number(v) > 365 || !Number.isInteger(Number(v)) ? 'Enter 0 to 365 days' : null) },
         { key: 'salary', label: 'Annual Salary', type: 'number', required: !editing, placeholder: 'e.g. 600000',
-          validate: (v) => (Number(v) < 1000 ? 'Enter the annual salary (at least 1,000)' : null) },
+          validate: (v) => (!Number.isFinite(Number(v)) || Number(v) < 1000 ? 'Enter the annual salary (at least 1,000)'
+            : Number(v) > MAX_SALARY ? `Annual salary cannot exceed ${MAX_SALARY.toLocaleString('en-IN')}` : null) },
         { key: 'shift', label: 'Work Shift', type: 'select', options: () => shiftOptions.value },
         { key: 'approvalWorkflow', label: 'Approval Workflow', type: 'select', options: () => workflowOptions.value },
       ],
@@ -240,8 +272,8 @@ const sections: { title: string; fields: Field[] }[][] = [
     {
       title: 'Salary account',
       fields: [
-        { key: 'bankName', label: 'Bank Name', required: !editing, placeholder: 'e.g. HDFC Bank' },
-        { key: 'accountName', label: 'Account Holder Name', required: !editing },
+        { key: 'bankName', label: 'Bank Name', required: !editing, placeholder: 'e.g. HDFC Bank', validate: maxLength(100) },
+        { key: 'accountName', label: 'Account Holder Name', required: !editing, validate: maxLength(100) },
         { key: 'accountNumber', label: 'Account Number', required: !editing,
           placeholder: editing ? keepHint(props.employee?.bankDetails?.accountNumber) : undefined,
           validate: (v) => (!/^\d{6,20}$/.test(v.replace(/[\s-]/g, '')) ? 'Account number must be 6–20 digits' : null) },
@@ -255,7 +287,7 @@ const sections: { title: string; fields: Field[] }[][] = [
       fields: [
         { key: 'panNumber', label: 'PAN Number', placeholder: editing ? keepHint(props.employee?.panNumber) : 'ABCDE1234F',
           validate: (v) => (v && !/^[A-Za-z]{5}\d{4}[A-Za-z]$/.test(v) ? 'PAN format is ABCDE1234F' : null) },
-        { key: 'uanNumber', label: 'UAN (PF) Number' },
+        { key: 'uanNumber', label: 'UAN (PF) Number', placeholder: '12 digits', validate: (v) => (/^\d{12}$/.test(v) ? null : 'UAN must be 12 digits') },
       ],
     },
   ],
