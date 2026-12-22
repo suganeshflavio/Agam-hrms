@@ -6,6 +6,7 @@ import { hrmsApi } from '@/redux/api/hrmsApi'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import { store } from '@/redux/store'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
+import { onReturnFromIdle, shouldPoll } from '@/services/activity'
 import type { AppNotification } from '@/types/notifications'
 
 // Top-right bell: approvals waiting on you, decisions on your requests, and task /
@@ -22,18 +23,24 @@ const unreadCount = computed(() => unread.value?.unread_count ?? 0)
 
 const refresh = () => store.dispatch(hrmsApi.util.invalidateTags(['Notifications']))
 let timer: ReturnType<typeof setInterval> | undefined
+let stopIdleWatch: (() => void) | undefined
+// Checked every 5 minutes; opening the bell or coming back to the tab refreshes at once.
+const POLL_EVERY_MS = 5 * 60_000
 const onFocus = () => document.visibilityState === 'visible' && refresh()
 const onClickAway = (e: MouseEvent) => {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
 onMounted(() => {
-  // Skip while the tab is hidden so a background tab doesn't keep the API awake.
-  timer = setInterval(() => document.visibilityState === 'visible' && refresh(), 60_000)
+  // Skip while the tab is hidden or nobody is using the app, so an unattended
+  // screen doesn't keep the API awake; catch up as soon as the user is back.
+  timer = setInterval(() => shouldPoll() && refresh(), POLL_EVERY_MS)
+  stopIdleWatch = onReturnFromIdle(refresh)
   document.addEventListener('visibilitychange', onFocus)
   document.addEventListener('click', onClickAway)
 })
 onUnmounted(() => {
   clearInterval(timer)
+  stopIdleWatch?.()
   document.removeEventListener('visibilitychange', onFocus)
   document.removeEventListener('click', onClickAway)
 })

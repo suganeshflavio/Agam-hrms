@@ -2,6 +2,7 @@ import { store } from '@/redux/store'
 import { sessionRefreshed } from '@/redux/slices/authSlice'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { apiRequest, tokenStore } from '@/services/apiClient'
+import { onReturnFromIdle, shouldPoll } from '@/services/activity'
 import type { AuthUser } from '@/types/auth'
 
 const REFRESH_EVERY_MS = 5 * 60 * 1000
@@ -29,8 +30,9 @@ export function startSessionSync() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void refreshSession()
   })
-  // Background tabs skip the timer; they refresh on becoming visible instead.
+  // Hidden tabs and idle users skip the timer; they refresh on return instead.
   window.setInterval(() => {
-    if (document.visibilityState === 'visible') void refreshSession()
+    if (shouldPoll()) void refreshSession()
   }, REFRESH_EVERY_MS)
+  onReturnFromIdle(() => void refreshSession())
 }
