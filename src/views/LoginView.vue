@@ -12,7 +12,6 @@ import FormInput from '@/components/forms/FormInput.vue'
 import { useAppDispatch } from '@/redux/vueAdapter'
 import { loginSuccess } from '@/redux/slices/authSlice'
 import { hrmsApi } from '@/redux/api/hrmsApi'
-import { startBootstrap } from '@/services/bootstrap'
 import { getZohoConfig, getZohoAuthorizationUrl } from '@/services/zohoAuthService'
 import { loginWithPassword, loginWithZohoCode, type BackendSession } from '@/services/backendAuth'
 
@@ -43,8 +42,6 @@ const completeBackendLogin = async (session: BackendSession) => {
     await router.push('/change-password')
     return
   }
-  // One bootstrap request supplies the session and reference lists for the first screen.
-  startBootstrap()
   // Data requested before login (e.g. the sidebar's role list) failed with 401; refetch it.
   dispatch(hrmsApi.util.invalidateTags(['Stats', 'Company', 'Branches', 'Departments', 'Designations', 'Roles', 'Employees',
     'Onboarding', 'Shifts', 'Attendance', 'Regularizations', 'Leaves', 'Payroll', 'MasterData', 'Workflows']))

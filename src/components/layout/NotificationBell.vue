@@ -7,46 +7,33 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import { store } from '@/redux/store'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import type { AppNotification } from '@/types/notifications'
-import { onReturnFromIdle, shouldPoll } from '@/services/activity'
 
 // Top-right bell: approvals waiting on you, decisions on your requests, and task /
-// project updates. The badge refreshes every minute while the tab is visible and
-// the user is active, and whenever the tab regains focus. The list itself is only
-// loaded while the panel is open.
+// project updates. Refreshes every minute while visible and whenever the tab regains focus.
 const router = useRouter()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 
-const { data: notifications, isLoading } = useApiQuery<AppNotification[]>(
-  hrmsApi.endpoints.getNotifications, undefined, { skip: () => !open.value },
-)
+const { data: notifications, isLoading } = useApiQuery<AppNotification[]>(hrmsApi.endpoints.getNotifications)
 const { data: unread } = useApiQuery<{ unread_count: number }>(hrmsApi.endpoints.getUnreadNotificationCount)
 const [markRead] = useApiMutation(hrmsApi.endpoints.markNotificationRead)
 const [markAllRead, { isLoading: markingAll }] = useApiMutation(hrmsApi.endpoints.markAllNotificationsRead)
 const unreadCount = computed(() => unread.value?.unread_count ?? 0)
 
-// The badge count always; the list only when the panel is open.
-const refresh = () => {
-  store.dispatch(hrmsApi.endpoints.getUnreadNotificationCount.initiate(undefined, { subscribe: false, forceRefetch: true }))
-  if (open.value) store.dispatch(hrmsApi.endpoints.getNotifications.initiate(undefined, { subscribe: false, forceRefetch: true }))
-}
+const refresh = () => store.dispatch(hrmsApi.util.invalidateTags(['Notifications']))
 let timer: ReturnType<typeof setInterval> | undefined
-let stopIdleWatch: (() => void) | undefined
 const onFocus = () => document.visibilityState === 'visible' && refresh()
 const onClickAway = (e: MouseEvent) => {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
 onMounted(() => {
-  // Skip while the tab is hidden or nobody is at the screen, so an unattended tab
-  // doesn't keep the API awake; catch up as soon as the user is back.
-  timer = setInterval(() => shouldPoll() && refresh(), 60_000)
-  stopIdleWatch = onReturnFromIdle(refresh)
+  // Skip while the tab is hidden so a background tab doesn't keep the API awake.
+  timer = setInterval(() => document.visibilityState === 'visible' && refresh(), 60_000)
   document.addEventListener('visibilitychange', onFocus)
   document.addEventListener('click', onClickAway)
 })
 onUnmounted(() => {
   clearInterval(timer)
-  stopIdleWatch?.()
   document.removeEventListener('visibilitychange', onFocus)
   document.removeEventListener('click', onClickAway)
 })

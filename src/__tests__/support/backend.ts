@@ -1,4 +1,3 @@
-import { resetBootstrap } from '../../services/bootstrap'
 // Test-only backend stub: fixtures here never ship in the app.
 import { vi } from 'vitest'
 import { store } from '@/redux/store'
@@ -130,7 +129,6 @@ export function signIn(user: AuthUser) {
 }
 
 export function signOut() {
-  resetBootstrap()
   store.dispatch(logout())
   store.dispatch(hrmsApi.util.resetApiState())
 }
