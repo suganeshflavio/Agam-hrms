@@ -234,6 +234,20 @@ describe('Screens backed by the API', () => {
     expect(wrapper.text()).toContain('details were updated')
   })
 
+  it('opens Probation, Documents and Exit pages from the HR Tools dropdown', async () => {
+    stubBackend({})
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/employees')
+    expect(wrapper.text()).not.toContain('Document Library')
+
+    await wrapper.findAll('button').find((b) => b.text().includes('HR Tools'))!.trigger('click')
+    expect(wrapper.text()).toContain('Probation Reviews')
+    expect(wrapper.text()).toContain('Exit Management')
+    await wrapper.findAll('[role="menuitem"]').find((b) => b.text().includes('Document Library'))!.trigger('click')
+    // The Documents page is lazy-loaded, so wait for the navigation to finish.
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/documents'), { timeout: 3000 })
+  })
+
   it('does not request personal leave balances for a login without an employee profile', async () => {
     const fetchMock = stubBackend({})
     signIn(makeUser('Super Admin', { employeeId: undefined }))
