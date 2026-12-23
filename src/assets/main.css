@@ -80,3 +80,25 @@ body {
     scroll-snap-align: start;
   }
 }
+
+/*
+ * Phones: tab / filter bars wrap onto a second line instead of being cut off
+ * at the screen edge, and table cells stay on one line (the table scrolls
+ * sideways in its container) instead of breaking dates and codes letter by letter.
+ */
+@media (max-width: 639px) {
+  .scroll-row {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 0.5rem;
+  }
+  table th,
+  table td {
+    white-space: nowrap;
+  }
+  table td .break-words,
+  table td .whitespace-normal {
+    white-space: normal;
+    min-width: 12rem;
+  }
+}

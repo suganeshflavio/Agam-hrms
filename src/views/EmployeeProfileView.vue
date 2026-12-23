@@ -375,10 +375,10 @@ const probationLabel = computed(() => {
 <template>
   <div class="space-y-6 max-w-7xl mx-auto">
     <!-- Back Navigation & Top Bar -->
-    <div class="flex items-center justify-between gap-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
       <button
         @click="router.push('/employees')"
-        class="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+        class="self-start inline-flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
       >
         <ArrowLeft class="w-4 h-4" />
         <span>Back to Employee Onboarding</span>
@@ -473,7 +473,7 @@ const probationLabel = computed(() => {
                 </button>
               </template>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2.5">
                 <h1 class="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
                   {{ employee.firstName }} {{ employee.lastName }}
@@ -495,15 +495,15 @@ const probationLabel = computed(() => {
                 </span>
               </div>
 
-              <p class="text-sm font-medium text-slate-700 dark:text-slate-300 mt-1 flex items-center gap-2">
+              <p class="text-sm font-medium text-slate-700 dark:text-slate-300 mt-1 flex flex-wrap items-center gap-x-2">
                 <span>{{ employee.designation }}</span>
                 <span class="text-slate-300 dark:text-slate-600">•</span>
                 <span class="text-indigo-600 dark:text-indigo-400 font-semibold">{{ employee.department }}</span>
               </p>
 
               <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400 mt-2.5">
-                <span class="flex items-center gap-1.5">
-                  <Mail class="w-3.5 h-3.5 text-slate-400" />
+                <span class="flex items-center gap-1.5 min-w-0 break-all">
+                  <Mail class="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   {{ employee.email }}
                 </span>
                 <span class="flex items-center gap-1.5">

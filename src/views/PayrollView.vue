@@ -212,14 +212,14 @@ const formatCurrency = (val: number) => formatMoney(val)
     </div>
 
     <!-- Access note (from Roles & Permissions) -->
-    <div class="p-4 rounded-2xl bg-[#1989d9]/10 border border-[#1989d9]/25 flex items-center justify-between text-xs text-[#044663] dark:text-[#38a5e4]">
+    <div class="p-4 rounded-2xl bg-[#1989d9]/10 border border-[#1989d9]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#044663] dark:text-[#38a5e4]">
       <div class="flex items-center gap-2">
         <ShieldCheck class="w-4 h-4 shrink-0 text-[#1989d9]" />
         <span>
           <strong>Access:</strong> Running payroll, salary breakdowns and payslip download access follow the Payroll &amp; Tax permissions in Roles &amp; Permissions.
         </span>
       </div>
-      <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-white dark:bg-slate-800 shrink-0">
+      <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-white dark:bg-slate-800 shrink-0 self-start sm:self-auto">
         {{ canEditPayroll || canRunPayroll ? 'Can manage payroll' : 'Read-only' }}
       </span>
     </div>
