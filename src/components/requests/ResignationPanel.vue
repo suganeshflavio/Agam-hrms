@@ -95,12 +95,13 @@ const act = (r: Resignation, status: 'Approved' | 'Rejected') => {
     confirmLabel: isApprove ? 'Approve' : 'Reject',
     loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
     tone: isApprove ? 'success' : 'danger',
+    reasonLabel: isApprove ? undefined : 'Reason for rejecting',
     fallbackError: 'Could not update the resignation',
-    onConfirm: async () => {
+    onConfirm: async (reason) => {
       busyId.value = r.id
       message.value = ''
       try {
-        const res = await decide({ id: r.id, status, lastWorkingDay })
+        const res = await decide({ id: r.id, status, lastWorkingDay, remarks: reason || undefined })
         if (!res.error) message.value = `Resignation of ${r.employeeName} ${status.toLowerCase()}`
         return res
       } finally {
@@ -161,6 +162,7 @@ const inputCls =
             </div>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300">“{{ current.reason }}”</p>
+          <p v-if="current.rejectionReason" class="text-xs text-rose-600 dark:text-rose-400" data-rejection-reason>Reason for rejection: {{ current.rejectionReason }}</p>
         </div>
         <button
           v-if="current.canWithdraw"
@@ -236,6 +238,7 @@ const inputCls =
               ({{ r.noticeDays }} days' notice)
             </p>
             <p class="text-slate-600 dark:text-slate-300 break-words">“{{ r.reason }}”</p>
+            <p v-if="r.rejectionReason" class="text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Reason for rejection: {{ r.rejectionReason }}</p>
           </div>
           <div class="flex flex-wrap items-end gap-2 shrink-0">
             <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold" :class="STATUS[r.status]">{{ r.status }}</span>

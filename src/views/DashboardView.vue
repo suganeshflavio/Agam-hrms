@@ -109,8 +109,9 @@ const decideLeave = (req: LeaveRequest, status: 'Approved' | 'Rejected') => {
     confirmLabel: isApprove ? 'Approve' : 'Reject',
     loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
     tone: isApprove ? 'success' : 'danger',
+    reasonLabel: isApprove ? undefined : 'Reason for rejecting',
     fallbackError: 'Could not update the leave request',
-    onConfirm: () => updateLeaveStatus({ id: req.id, status }),
+    onConfirm: (reason) => updateLeaveStatus({ id: req.id, status, remarks: reason || undefined }),
   })
 }
 

@@ -32,6 +32,7 @@ import FormSelect from '@/components/forms/FormSelect.vue'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
 import type { ApiError } from '@/services/apiClient'
+import { shiftLabel } from '@/components/attendance/time'
 
 const router = useRouter()
 // Access follows HR Administration -> Roles & Permissions ("Employee Onboarding" row).
@@ -470,7 +471,7 @@ const filteredCandidates = computed(() => {
             >
               <option value="">Not assigned</option>
               <option v-for="sh in shifts" :key="sh.id" :value="sh.name">
-                {{ sh.name }} ({{ sh.startTime }} – {{ sh.endTime }})
+                {{ shiftLabel(sh) }}
               </option>
             </select>
           </div>

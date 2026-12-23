@@ -18,7 +18,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Wallet,
   Paperclip,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
@@ -208,9 +207,10 @@ const handleStatusChange = (leave: LeaveRequest, status: 'Approved' | 'Rejected'
     confirmLabel: isApprove ? 'Approve' : 'Reject',
     loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
     tone: isApprove ? 'success' : 'danger',
+    reasonLabel: isApprove ? undefined : 'Reason for rejecting',
     fallbackError: 'The leave request could not be updated',
-    onConfirm: async () => {
-      const res = await updateLeaveStatus({ id: leave.id, status })
+    onConfirm: async (reason) => {
+      const res = await updateLeaveStatus({ id: leave.id, status, remarks: reason || undefined })
       if (!res.error) showNotification(`Leave request marked as ${status}`)
       return res
     },
@@ -545,82 +545,29 @@ const handleDeleteHoliday = (h: Holiday) => {
       </div>
     </div>
 
-    <!-- Navigation Tabs -->
-    <div class="scroll-row items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-      <button
-        @click="activeTab = 'requests'"
-        :class="[
-          'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer',
-          activeTab === 'requests'
-            ? 'bg-[#1989d9] text-white shadow-sm shadow-[#1989d9]/30'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-        ]"
-      >
-        <CalendarCheck2 class="w-4 h-4" />
-        <span>Applications & Requests ({{ scopedLeaves?.length || 0 }})</span>
-      </button>
-
-      <button
-        @click="activeTab = 'policies'"
-        :class="[
-          'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer',
-          activeTab === 'policies'
-            ? 'bg-[#1989d9] text-white shadow-sm shadow-[#1989d9]/30'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-        ]"
-      >
-        <Layers class="w-4 h-4" />
-        <span>Leave Policies ({{ policies?.length || 0 }})</span>
-      </button>
-
-      <button
-        @click="activeTab = 'holidays'"
-        :class="[
-          'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer',
-          activeTab === 'holidays'
-            ? 'bg-[#1989d9] text-white shadow-sm shadow-[#1989d9]/30'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-        ]"
-      >
-        <Calendar class="w-4 h-4" />
-        <span>Holiday Calendar ({{ holidays?.length || 0 }})</span>
-      </button>
-
-      <button
-        @click="activeTab = 'encashment'"
-        :class="[
-          'px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer',
-          activeTab === 'encashment'
-            ? 'bg-[#1989d9] text-white shadow-sm shadow-[#1989d9]/30'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-        ]"
-      >
-        <Wallet class="w-4 h-4" />
-        <span>Encashment</span>
-      </button>
+    <!-- Section + status filter as dropdowns (one compact row) -->
+    <div class="flex flex-wrap items-end gap-3 border-b border-slate-200 dark:border-slate-800 pb-3" data-section="leave-nav">
+      <label class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+        Show
+        <select v-model="activeTab" aria-label="Leave section" class="mt-1 block w-60 normal-case tracking-normal px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]">
+          <option value="requests">Applications & Requests ({{ scopedLeaves?.length || 0 }})</option>
+          <option value="policies">Leave Policies ({{ policies?.length || 0 }})</option>
+          <option value="holidays">Holiday Calendar ({{ holidays?.length || 0 }})</option>
+          <option value="encashment">Encashment</option>
+        </select>
+      </label>
+      <label v-if="activeTab === 'requests'" class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+        Status
+        <select v-model="activeFilter" aria-label="Status" class="mt-1 block w-36 normal-case tracking-normal px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]">
+          <option v-for="filter in ['All', 'Pending', 'Approved', 'Rejected'] as const" :key="filter" :value="filter">{{ filter }}</option>
+        </select>
+      </label>
     </div>
 
     <LeaveEncashments v-if="activeTab === 'encashment'" />
 
     <!-- TAB 1: LEAVE APPLICATIONS -->
     <div v-if="activeTab === 'requests'" class="space-y-4">
-      <!-- Status Filter Pills -->
-      <div class="flex items-center gap-2">
-        <button
-          v-for="filter in ['All', 'Pending', 'Approved', 'Rejected'] as const"
-          :key="filter"
-          @click="activeFilter = filter"
-          :class="[
-            'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer',
-            activeFilter === filter
-              ? 'bg-[#1989d9] text-white shadow-xs'
-              : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          ]"
-        >
-          {{ filter }}
-        </button>
-      </div>
-
       <!-- Requests Table -->
       <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
@@ -664,6 +611,7 @@ const handleDeleteHoliday = (h: Holiday) => {
                 </td>
                 <td class="py-4 px-6 text-xs text-slate-600 dark:text-slate-300 max-w-xs">
                   <p class="truncate">{{ leave.reason }}</p>
+                  <p v-if="leave.rejectionReason" class="mt-1 text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Rejected: {{ leave.rejectionReason }}</p>
                   <button v-if="leave.hasDocument" type="button" class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1989d9] hover:underline cursor-pointer" @click="openLeaveDocument(leave.id)">
                     <Paperclip class="w-3 h-3" /> View document
                   </button>

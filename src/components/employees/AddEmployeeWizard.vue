@@ -10,6 +10,7 @@ import { useApiMutation, useApiQuery, useAppDispatch, useAppSelector } from '@/r
 import { usePermissions } from '@/composables/usePermissions'
 import { apiRequest, type ApiError } from '@/services/apiClient'
 import type { Branch, Department, Employee, Grade, Shift, ApprovalWorkflow, RolePermission } from '@/types/hrms'
+import { shiftLabel } from '@/components/attendance/time'
 
 // Without +employee+ this onboards a new employee; with it, the same steps edit
 // that employee (documents and login are managed from the profile instead).
@@ -121,7 +122,7 @@ const opt = (values: string[]) => values.map((v) => ({ value: v, label: v }))
 const departmentOptions = computed(() => (departments.value || []).map((d) => ({ value: d.name, label: d.name })))
 const branchOptions = computed(() => (branches.value || []).map((b) => ({ value: b.name, label: b.name })))
 const gradeOptions = computed(() => (grades.value || []).map((g) => ({ value: g.name, label: g.name })))
-const shiftOptions = computed(() => (shifts.value || []).map((s) => ({ value: s.name, label: `${s.name} (${s.startTime} – ${s.endTime})` })))
+const shiftOptions = computed(() => (shifts.value || []).map((s) => ({ value: s.name, label: shiftLabel(s) })))
 const workflowOptions = computed(() => (workflows.value || []).map((w) => ({ value: w.workflowName, label: w.workflowName })))
 const peopleOptions = computed(() =>
   (employees.value || [])

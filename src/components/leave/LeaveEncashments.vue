@@ -9,6 +9,8 @@ import type { ApiError } from '@/services/apiClient'
 import type { LeaveBalance, LeaveEncashment, LeaveTypePolicy } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 // Leave encashment (SRS 6.5): employees request to cash unused days of an
 // encashable leave type; HR approves; the amount is paid in the next payroll run.
@@ -44,11 +46,34 @@ const submit = async () => {
   message.value = 'Encashment requested. Once HR approves, it is paid with the next payroll.'
 }
 const busyId = ref('')
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
 const act = async (e: LeaveEncashment, status: 'Approved' | 'Rejected') => {
-  busyId.value = e.id
-  const { error: err } = await decide({ id: e.id, status })
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not update the request' : `Encashment ${status.toLowerCase()}`
+  if (status === 'Approved') {
+    busyId.value = e.id
+    const { error: err } = await decide({ id: e.id, status })
+    busyId.value = ''
+    message.value = err ? (err as ApiError).data || 'Could not update the request' : 'Encashment approved'
+    return
+  }
+  ask({
+    title: 'Reject encashment?',
+    message: `Reject ${e.employeeName}'s encashment of ${e.days} day(s) of ${e.leaveType}?`,
+    confirmLabel: 'Reject',
+    loadingLabel: 'Rejecting…',
+    tone: 'danger',
+    reasonLabel: 'Reason for rejecting',
+    fallbackError: 'Could not update the request',
+    onConfirm: async (reason) => {
+      busyId.value = e.id
+      try {
+        const res = await decide({ id: e.id, status, remarks: reason })
+        if (!res.error) message.value = 'Encashment rejected'
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 const withdraw = async (e: LeaveEncashment) => {
   busyId.value = e.id
@@ -102,6 +127,7 @@ const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-8
           <p class="font-semibold text-slate-800 dark:text-slate-100">{{ e.days }} day(s) of {{ e.leaveType }} · {{ formatMoney(e.amount) }}</p>
           <p class="text-slate-500">{{ formatMoney(e.perDayAmount) }} per day<span v-if="e.paidIn"> · Paid in {{ e.paidIn }} payroll</span></p>
           <p v-if="e.reason" class="text-slate-600 dark:text-slate-300">“{{ e.reason }}”</p>
+          <p v-if="e.rejectionReason" class="text-rose-600 dark:text-rose-400" data-rejection-reason>Reason for rejection: {{ e.rejectionReason }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold" :class="STATUS[e.status]">{{ e.status }}</span>
@@ -138,5 +164,6 @@ const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-8
         <button type="submit" :disabled="saving" class="w-full px-4 py-2.5 rounded-xl text-sm font-bold bg-[#1989d9] text-white disabled:opacity-50 cursor-pointer">{{ saving ? 'Sending…' : 'Send for approval' }}</button>
       </form>
     </div>
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>

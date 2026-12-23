@@ -272,12 +272,14 @@ const handleVerifyDoc = (doc: EmployeeDocument, status: 'Verified' | 'Rejected')
     confirmLabel: isVerify ? 'Verify' : 'Reject',
     loadingLabel: isVerify ? 'Verifying…' : 'Rejecting…',
     tone: isVerify ? 'success' : 'danger',
+    reasonLabel: isVerify ? undefined : 'Reason for rejecting',
     fallbackError: 'Could not update the document status',
-    onConfirm: async () => {
+    onConfirm: async (reason) => {
       const res = await verifyEmployeeDocument({
         employeeId: targetEmployeeId,
         documentId: doc.id,
         status,
+        remarks: reason || undefined,
       })
       if (!res.error) showFeedback(`Document marked as ${status}`)
       return res
@@ -990,6 +992,7 @@ const probationLabel = computed(() => {
                   <span>{{ doc.uploadDate }}</span>
                   <span v-if="(doc.version || 1) > 1" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-bold">v{{ doc.version }}</span>
                 </div>
+                <p v-if="doc.rejectionReason" class="mt-1 text-[10px] text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Rejected: {{ doc.rejectionReason }}</p>
               </div>
             </div>
 

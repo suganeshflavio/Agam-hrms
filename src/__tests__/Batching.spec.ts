@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, setRequestBatching, tokenStore } from '@/services/apiClient'
+import { apiRequest, setRequestBatching, setWakeRetryDelays, tokenStore } from '@/services/apiClient'
 
 // Reads made at the same moment go to POST /app/batch in one request, and each
 // caller still gets exactly its own result or error.
@@ -54,5 +54,42 @@ describe('request batching', () => {
     const results = await Promise.all([apiRequest('/app/company'), apiRequest('/app/branches')])
     expect(results).toEqual([{ name: 'Agam' }, [{ name: 'HQ' }]])
     expect(fetchMock).toHaveBeenCalledTimes(3) // failed batch + 2 individual
+  })
+})
+
+describe('waking server', () => {
+  beforeEach(() => {
+    setRequestBatching(false)
+    setWakeRetryDelays([0, 0, 0])
+    tokenStore.set('t', new Date(Date.now() + 60 * 60 * 1000).toISOString())
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('retries sign-in and reads while the server is starting, instead of failing', async () => {
+    let calls = 0
+    const fetchMock = stubFetch(() => {
+      calls += 1
+      if (calls === 1) throw new TypeError('Failed to fetch') // 502 without CORS headers
+      if (calls === 2) return json({}, 502)
+      return json({ status: 'success', data: { ok: true } })
+    })
+    await expect(apiRequest('/auth/login', { method: 'POST', auth: false, body: { login: {} } })).resolves.toEqual({ ok: true })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not repeat requests that change data', async () => {
+    const fetchMock = stubFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    await expect(apiRequest('/app/leave_requests', { method: 'POST', body: { days: 1 } })).rejects.toMatchObject({ status: 0 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up after a few tries and shows the connection message', async () => {
+    const fetchMock = stubFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    await expect(apiRequest('/app/company')).rejects.toMatchObject({ status: 0 })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 })

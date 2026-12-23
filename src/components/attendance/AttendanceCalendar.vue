@@ -207,9 +207,15 @@ const showForm = ref(false)
 const form = ref({ checkIn: '', checkOut: '', reason: '' })
 const formError = ref('')
 const formDone = ref('')
+// For today, corrected times can't be later than the current time.
+const nowHHMM = () => {
+  const d = new Date()
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 const openForm = () => {
   const day = selectedDay.value
-  form.value = { checkIn: to24h(day?.checkIn) || '09:00', checkOut: to24h(day?.checkOut) || '18:00', reason: '' }
+  const cap = (t: string) => (day?.date === todayIso && t > nowHHMM() ? nowHHMM() : t)
+  form.value = { checkIn: cap(to24h(day?.checkIn) || '09:00'), checkOut: cap(to24h(day?.checkOut) || '18:00'), reason: '' }
   formError.value = ''
   formDone.value = ''
   showForm.value = true
@@ -239,6 +245,12 @@ const submitForm = async () => {
   if (!form.value.checkIn && !form.value.checkOut) return (formError.value = 'Enter the correct check-in and/or check-out time')
   if (form.value.checkIn && form.value.checkOut && form.value.checkOut <= form.value.checkIn)
     return (formError.value = 'Check-out must be after check-in')
+  if (day.date > todayIso) return (formError.value = 'You can only regularize today or an earlier day')
+  if (day.date === todayIso) {
+    const now = nowHHMM()
+    if ((form.value.checkIn && form.value.checkIn > now) || (form.value.checkOut && form.value.checkOut > now))
+      return (formError.value = 'Check-in/Check-out time can’t be later than the current time')
+  }
   if (form.value.reason.trim().length < 5) return (formError.value = 'Please give a reason (at least 5 characters)')
   const { error: err } = await submitRegularization({
     employeeId: myId.value,
@@ -494,6 +506,7 @@ const regularizeSelected = () => {
                 Regularization {{ requestForDay.status.toLowerCase() }}
               </p>
               <p class="mt-0.5 font-mono">{{ requestForDay.correctedCheckIn || '—' }} – {{ requestForDay.correctedCheckOut || '—' }}</p>
+              <p v-if="requestForDay.rejectionReason" class="mt-1 break-words" data-rejection-reason>Reason: {{ requestForDay.rejectionReason }}</p>
             </div>
             <p v-if="formDone" class="mt-3 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">{{ formDone }}</p>
 

@@ -110,12 +110,13 @@ const act = (r: RemoteWorkRequest, status: 'Approved' | 'Rejected') => {
     confirmLabel: isApprove ? 'Approve' : 'Reject',
     loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
     tone: isApprove ? 'success' : 'danger',
+    reasonLabel: isApprove ? undefined : 'Reason for rejecting',
     fallbackError: 'Could not update the application',
-    onConfirm: async () => {
+    onConfirm: async (reason) => {
       busyId.value = r.id
       message.value = ''
       try {
-        const res = await decide({ id: r.id, status })
+        const res = await decide({ id: r.id, status, remarks: reason || undefined })
         if (!res.error) message.value = `Application ${status.toLowerCase()}`
         return res
       } finally {
@@ -207,6 +208,7 @@ const inputCls =
             <span class="text-slate-500">· {{ r.days }} working day(s)</span>
           </p>
           <p class="text-xs text-slate-600 dark:text-slate-300 break-words">“{{ r.reason }}”</p>
+          <p v-if="r.rejectionReason" class="text-xs text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Reason for rejection: {{ r.rejectionReason }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold" :class="STATUS[r.status]">{{ r.status }}</span>
