@@ -582,7 +582,14 @@ const displayValue = (field: Field) => {
 
       <!-- Stepper -->
       <div v-if="!result" class="px-6 md:px-8 pt-4">
-        <ol class="flex flex-wrap items-center gap-1 pb-1">
+        <!-- Phones: a compact progress bar (the header already names the step) -->
+        <div class="sm:hidden flex gap-1" aria-hidden="true" data-mobile-steps>
+          <span
+            v-for="(s, i) in steps" :key="s.title" class="h-1.5 flex-1 rounded-full"
+            :class="i < step ? 'bg-emerald-500' : i === step ? 'bg-[#1989d9]' : 'bg-slate-200 dark:bg-slate-700'"
+          ></span>
+        </div>
+        <ol class="hidden sm:flex flex-wrap items-center gap-1 pb-1">
           <li v-for="(s, i) in steps" :key="s.title" class="flex items-center gap-1 shrink-0">
             <button
               type="button"

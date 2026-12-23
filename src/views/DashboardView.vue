@@ -230,7 +230,7 @@ const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
       <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between min-w-0">
         <div>
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="flex items-center gap-3 min-w-0 flex-1 basis-full sm:basis-0">
               <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#044663]/10 dark:bg-[#1989d9]/20 text-[#044663] dark:text-[#38a5e4] flex items-center justify-center">
                 <Clock class="w-5 h-5" />
               </div>
@@ -333,7 +333,7 @@ const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
       <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between min-w-0">
         <div>
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="flex items-center gap-3 min-w-0 flex-1 basis-full sm:basis-0">
               <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] flex items-center justify-center">
                 <CalendarCheck class="w-5 h-5" />
               </div>
