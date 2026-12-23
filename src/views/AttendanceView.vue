@@ -32,6 +32,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { usePunch } from '@/composables/usePunch'
 import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import { shiftHours, shiftLabel } from '@/components/attendance/time'
 
 const currentUser = useAppSelector((state) => state.auth.user)
 // Logins without an employee profile cannot punch attendance.
@@ -187,43 +188,30 @@ const approvalTab = ref<'wfh' | 'regularizations' | 'resignations'>('wfh')
 
 // Requests & Approvals date filter (Super Admin / HR see everyone, managers their team).
 const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-type RangePreset = 'all' | 'today' | 'week' | 'month' | 'custom'
+type RangePreset = 'all' | 'today' | 'custom'
 const rangePreset = ref<RangePreset>('all')
 const rangeFrom = ref('')
 const rangeTo = ref('')
 const setPreset = (preset: RangePreset) => {
   rangePreset.value = preset
-  const now = new Date()
+  const today = isoDate(new Date())
   if (preset === 'all') {
     rangeFrom.value = ''
     rangeTo.value = ''
   } else if (preset === 'today') {
-    rangeFrom.value = rangeTo.value = isoDate(now)
-  } else if (preset === 'week') {
-    const monday = new Date(now)
-    monday.setDate(now.getDate() - ((now.getDay() + 6) % 7))
-    const sunday = new Date(monday)
-    sunday.setDate(monday.getDate() + 6)
-    rangeFrom.value = isoDate(monday)
-    rangeTo.value = isoDate(sunday)
-  } else if (preset === 'month') {
-    rangeFrom.value = isoDate(new Date(now.getFullYear(), now.getMonth(), 1))
-    rangeTo.value = isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))
+    rangeFrom.value = rangeTo.value = today
   } else if (!rangeFrom.value) {
-    rangeFrom.value = rangeTo.value = isoDate(now)
+    rangeFrom.value = rangeTo.value = today
   }
 }
 const onRangeInput = () => {
-  rangePreset.value = 'custom'
   if (rangeTo.value && rangeFrom.value && rangeTo.value < rangeFrom.value) rangeTo.value = rangeFrom.value
 }
-const PRESETS: { id: RangePreset; label: string }[] = [
-  { id: 'all', label: 'All dates' },
-  { id: 'today', label: 'Today' },
-  { id: 'week', label: 'This week' },
-  { id: 'month', label: 'This month' },
-  { id: 'custom', label: 'Custom' },
-]
+const approvalTypes = computed(() => [
+  { id: 'wfh' as const, label: 'Work From Home', waiting: remoteWaiting.value },
+  { id: 'regularizations' as const, label: 'Regularizations', waiting: regularizationOnlyWaiting.value },
+  ...(showResignations.value ? [{ id: 'resignations' as const, label: 'Resignations', waiting: resignationsWaiting.value }] : []),
+])
 
 // Tabs & State
 // "Request regularization" from the clock-in card lands here with ?regularize=YYYY-MM-DD.
@@ -321,7 +309,7 @@ const myShift = computed(() => {
 
         <div class="pt-4 border-t border-slate-100 dark:border-slate-800 mt-6">
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Assigned Shift: <span class="font-bold text-slate-800 dark:text-slate-200">{{ myShift ? (myShift.startTime ? `${myShift.name} (${myShift.startTime} – ${myShift.endTime})` : myShift.name) : '—' }}</span>
+            Assigned Shift: <span class="font-bold text-slate-800 dark:text-slate-200">{{ myShift ? shiftLabel(myShift) : '—' }}</span>
           </p>
         </div>
       </div>
@@ -433,52 +421,32 @@ const myShift = computed(() => {
       <DepartmentAttendanceRegister />
     </div>
     <div v-if="activeTab === 'regularizations' && showRegularizations" class="space-y-6">
-      <!-- Date filter: Super Admin / HR (everyone) and managers (their team) -->
-      <div
-        v-if="showRegister"
-        class="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-end gap-3"
-      >
-        <div class="min-w-0">
-          <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">Show requests for</p>
-          <div class="scroll-row gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 max-w-full">
-            <button
-              v-for="p in PRESETS" :key="p.id" type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors"
-              :class="rangePreset === p.id ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'"
-              @click="setPreset(p.id)"
-            >
-              {{ p.label }}
-            </button>
-          </div>
-        </div>
-        <div v-if="rangePreset !== 'all'" class="grid grid-cols-2 gap-2 lg:w-80">
-          <label class="text-[11px] font-semibold text-slate-500">
+      <!-- Filters: request type, and (Super Admin / HR / managers) a date range -->
+      <div class="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-end gap-3" data-section="approval-filters">
+        <label class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          Request type
+          <select v-model="approvalTab" aria-label="Request type" class="mt-1 block w-52 normal-case tracking-normal px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]">
+            <option v-for="t in approvalTypes" :key="t.id" :value="t.id">{{ t.label }}{{ t.waiting ? ` (${t.waiting} waiting)` : '' }}</option>
+          </select>
+        </label>
+        <label v-if="showRegister" class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          Date
+          <select :value="rangePreset" aria-label="Date" class="mt-1 block w-36 normal-case tracking-normal px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]" @change="setPreset(($event.target as HTMLSelectElement).value as RangePreset)">
+            <option value="all">All dates</option>
+            <option value="today">Today</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <template v-if="showRegister && rangePreset === 'custom'">
+          <label class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
             From
-            <input v-model="rangeFrom" type="date" class="mt-1 w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" @change="onRangeInput" />
+            <input v-model="rangeFrom" type="date" aria-label="From" class="mt-1 block px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]" @change="onRangeInput" />
           </label>
-          <label class="text-[11px] font-semibold text-slate-500">
+          <label class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
             To
-            <input v-model="rangeTo" type="date" :min="rangeFrom" class="mt-1 w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" @change="onRangeInput" />
+            <input v-model="rangeTo" type="date" aria-label="To" :min="rangeFrom" class="mt-1 block px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]" @change="onRangeInput" />
           </label>
-        </div>
-      </div>
-
-      <!-- Sub-tabs: one list at a time -->
-      <div class="scroll-row items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/60 w-fit max-w-full" role="tablist">
-        <button
-          v-for="t in [
-            { id: 'wfh', label: 'Work From Home', waiting: remoteWaiting },
-            { id: 'regularizations', label: 'Regularizations', waiting: regularizationOnlyWaiting },
-            ...(showResignations ? [{ id: 'resignations', label: 'Resignations', waiting: resignationsWaiting }] : []),
-          ] as { id: 'wfh' | 'regularizations' | 'resignations'; label: string; waiting: number }[]"
-          :key="t.id" type="button" role="tab" :aria-selected="approvalTab === t.id"
-          class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors"
-          :class="approvalTab === t.id ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'"
-          @click="approvalTab = t.id"
-        >
-          {{ t.label }}
-          <span v-if="t.waiting" class="min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-white text-[10px] flex items-center justify-center">{{ t.waiting }}</span>
-        </button>
+        </template>
       </div>
 
       <RemoteWorkRequests v-if="approvalTab === 'wfh'" :from="rangeFrom || undefined" :to="rangeTo || undefined" />
@@ -562,6 +530,7 @@ const myShift = computed(() => {
               <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ shift.name }}</h3>
               <p class="text-sm font-extrabold text-[#0e6db3] dark:text-[#38a5e4] font-mono mt-1">
                 {{ shift.startTime }} &rarr; {{ shift.endTime }}
+                <span v-if="shiftHours(shift.startTime, shift.endTime)" class="ml-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-[11px] font-bold text-[#0e6db3] dark:text-[#38a5e4] font-sans">{{ shiftHours(shift.startTime, shift.endTime) }}</span>
               </p>
             </div>
           </div>

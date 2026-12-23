@@ -11,7 +11,9 @@ export interface ConfirmOptions {
   cancelLabel?: string
   tone?: ConfirmTone
   fallbackError?: string
-  onConfirm: () => Promise<void | { error?: unknown }>
+  // Ask for a required reason (e.g. when rejecting); it is passed to onConfirm.
+  reasonLabel?: string
+  onConfirm: (reason: string) => Promise<void | { error?: unknown }>
 }
 
 /**
@@ -21,9 +23,11 @@ export function useConfirmDialog() {
   const active = ref<ConfirmOptions | null>(null)
   const loading = ref(false)
   const error = ref('')
+  const reason = ref('')
 
   const ask = (options: ConfirmOptions) => {
     error.value = ''
+    reason.value = ''
     active.value = options
   }
 
@@ -36,10 +40,14 @@ export function useConfirmDialog() {
   const confirm = async () => {
     const current = active.value
     if (!current || loading.value) return
+    if (current.reasonLabel && reason.value.trim().length < 3) {
+      error.value = 'Please give a reason'
+      return
+    }
     error.value = ''
     loading.value = true
     try {
-      const result = await current.onConfirm()
+      const result = await current.onConfirm(reason.value.trim())
       if (result && typeof result === 'object' && 'error' in result && result.error) {
         error.value = (result.error as ApiError).data || current.fallbackError || 'Action failed'
         return
@@ -64,6 +72,11 @@ export function useConfirmDialog() {
       tone: o?.tone || ('danger' as ConfirmTone),
       loading: loading.value,
       error: error.value,
+      reasonLabel: o?.reasonLabel || '',
+      reason: reason.value,
+      'onUpdate:reason': (value: string) => {
+        reason.value = value
+      },
     }
   })
 

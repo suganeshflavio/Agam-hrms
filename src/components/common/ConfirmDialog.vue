@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { AlertTriangle, CheckCircle2, X } from '@lucide/vue'
 
 // In-app confirmation modal replacing native window.confirm() prompts.
@@ -13,6 +13,9 @@ const props = withDefaults(
     tone?: 'danger' | 'primary' | 'success'
     loading?: boolean
     error?: string
+    // When set, a required text box (e.g. the reason for rejecting) is shown.
+    reasonLabel?: string
+    reason?: string
   }>(),
   {
     confirmLabel: 'Confirm',
@@ -20,11 +23,15 @@ const props = withDefaults(
     tone: 'danger',
     loading: false,
     error: '',
+    reasonLabel: '',
+    reason: '',
   },
 )
 
-const emit = defineEmits<{ confirm: []; cancel: [] }>()
+const emit = defineEmits<{ confirm: []; cancel: []; 'update:reason': [value: string] }>()
 const cancelBtn = ref<HTMLButtonElement | null>(null)
+const reasonBox = ref<HTMLTextAreaElement | null>(null)
+const reasonMissing = computed(() => !!props.reasonLabel && props.reason.trim().length < 3)
 
 const onCancel = () => {
   if (!props.loading) emit('cancel')
@@ -40,7 +47,8 @@ watch(
     if (isOpen) {
       window.addEventListener('keydown', onKeydown)
       await nextTick()
-      cancelBtn.value?.focus()
+      if (props.reasonLabel) reasonBox.value?.focus()
+      else cancelBtn.value?.focus()
     } else {
       window.removeEventListener('keydown', onKeydown)
     }
@@ -101,6 +109,20 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <label v-if="reasonLabel" class="block">
+        <span class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ reasonLabel }} <span class="text-rose-500">*</span></span>
+        <textarea
+          ref="reasonBox"
+          :value="reason"
+          rows="3"
+          maxlength="500"
+          :disabled="loading"
+          placeholder="This is shown to the employee"
+          class="mt-1.5 w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 focus:outline-hidden focus:border-[#1989d9]"
+          @input="emit('update:reason', ($event.target as HTMLTextAreaElement).value)"
+        />
+      </label>
+
       <p v-if="error" role="alert" class="px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
         {{ error }}
       </p>
@@ -117,8 +139,8 @@ onUnmounted(() => {
         </button>
         <button
           type="button"
-          :disabled="loading"
-          class="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50 cursor-pointer transition-colors"
+          :disabled="loading || reasonMissing"
+          class="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
           :class="
             tone === 'success'
               ? 'bg-emerald-600 hover:bg-emerald-700'

@@ -84,6 +84,8 @@ export interface ApprovalWorkflow {
 // 2. EMPLOYEE MANAGEMENT
 // ==========================================
 export interface EmployeeDocument {
+  // Set only when rejected: the reason the approver gave.
+  rejectionReason?: string
   id: string
   title: string
   category: 'ID Proof' | 'Educational' | 'Contract' | 'Tax' | 'Certification' | 'Letter' | 'NDA' | 'Payslip' | 'BGV Report' | 'Policy' | 'Other' | string
@@ -359,6 +361,8 @@ export interface AttendanceCalendar {
 }
 
 export interface RegularizationRequest {
+  // Set only when rejected: the reason the approver gave.
+  rejectionReason?: string
   id: string
   employeeId: string
   employeeName: string
@@ -398,6 +402,8 @@ export interface LeaveTypePolicy {
 }
 
 export interface LeaveEncashment {
+  // Set only when rejected: the reason the approver gave.
+  rejectionReason?: string
   id: string
   employeeId: string
   employeeName: string
@@ -438,6 +444,8 @@ export interface LeaveBalance {
 }
 
 export interface LeaveRequest {
+  // Set only when rejected: the reason the approver gave.
+  rejectionReason?: string
   id: string
   employeeId: string
   employeeName: string
@@ -615,6 +623,8 @@ export type HRMSStats = HRMSDashboardStats
 
 /** A work-from-home application for a date range; approved days show as WFH in attendance. */
 export interface RemoteWorkRequest {
+  // Set only when rejected: the reason the approver gave.
+  rejectionReason?: string
   id: string
   employeeId: string
   employeeName: string
@@ -632,6 +642,8 @@ export interface RemoteWorkRequest {
 }
 
 export interface Resignation {
+  // Set only when rejected: the reason the approver gave.
+  rejectionReason?: string
   id: string
   employeeId: string
   employeeName: string

@@ -339,9 +339,9 @@ describe('Screens backed by the API', () => {
     wrapper = await mountAt('/attendance')
     await wrapper.findAll('button').find((b) => b.text().includes('Requests & Approvals'))!.trigger('click')
     await settle()
-    expect(wrapper.text()).toContain('Show requests for')
-
-    await wrapper.findAll('button').find((b) => b.text() === 'Today')!.trigger('click')
+    const dateSelect = wrapper.find('select[aria-label="Date"]')
+    expect(dateSelect.findAll('option').map((o) => o.text())).toEqual(['All dates', 'Today', 'Custom'])
+    await dateSelect.setValue('today')
     await settle()
 
     const d = new Date()
@@ -353,7 +353,7 @@ describe('Screens backed by the API', () => {
       })
     expect(ranged('/app/remote_work')).toBe(true) // Work From Home sub-tab is open first
 
-    await wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Regularizations'))!.trigger('click')
+    await wrapper.find('select[aria-label="Request type"]').setValue('regularizations')
     await settle()
     expect(ranged('/app/regularizations')).toBe(true)
   })
@@ -701,7 +701,7 @@ describe('Screens backed by the API', () => {
     })
     signIn(makeUser('Super Admin'))
     wrapper = await mountAt('/leaves')
-    await wrapper.findAll('button').find((b) => b.text().includes('Leave Policies'))!.trigger('click')
+    await wrapper.find('select[aria-label="Leave section"]').setValue('policies')
     await settle()
     expect(wrapper.text()).toContain('L1 Junior: 12 days')
 
@@ -746,10 +746,10 @@ describe('Screens backed by the API', () => {
     stubBackend()
     signIn(makeUser('Super Admin'))
     wrapper = await mountAt('/leaves')
-    for (const label of ['Leave Policies', 'Holiday Calendar']) {
-      const tab = wrapper.findAll('button').find((b) => b.text().includes(label))
-      expect(tab, label).toBeDefined()
-      await tab!.trigger('click')
+    for (const value of ['policies', 'holidays']) {
+      const section = wrapper.find('select[aria-label="Leave section"]')
+      expect(section.find(`option[value="${value}"]`).exists(), value).toBe(true)
+      await section.setValue(value)
       await settle()
     }
     expect(wrapper.text()).toContain('Add Holiday')
@@ -844,11 +844,17 @@ describe('Screens backed by the API', () => {
       await wrapper.findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
       await settle()
       expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject work-from-home request for Ravi Kumar')
-      await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
+      // A reason is required before rejecting, and it is sent as remarks.
+      const rejectBtn = () => wrapper!.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!
+      expect(rejectBtn().attributes('disabled')).toBeDefined()
+      await wrapper.find('[role="alertdialog"] textarea').setValue('Client visit planned that day')
+      await rejectBtn().trigger('click')
       await settle()
       expect(hasPatch('/app/remote_work/51')).toBe(true)
+      const wfhPatch = fetchMock.mock.calls.find(([url, init]) => String(url).includes('/app/remote_work/51') && (init as RequestInit)?.method === 'PATCH')!
+      expect(JSON.parse(String((wfhPatch[1] as RequestInit).body))).toMatchObject({ status: 'Rejected', remarks: 'Client visit planned that day' })
 
-      await wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Regularizations'))!.trigger('click')
+      await wrapper.find('select[aria-label="Request type"]').setValue('regularizations')
       await settle()
       await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
       await settle()
@@ -875,6 +881,7 @@ describe('Screens backed by the API', () => {
       await wrapper.find('button[title="Reject Document"]').trigger('click')
       await settle()
       expect(wrapper.find('[role="alertdialog"]').text()).toContain('Reject "Offer Letter"')
+      await wrapper.find('[role="alertdialog"] textarea').setValue('Scan is blurry, upload again')
       await wrapper.find('[role="alertdialog"]').findAll('button').find((b) => b.text().trim() === 'Reject')!.trigger('click')
       await settle()
       expect(hasPatch('/app/employees/11/documents/81')).toBe(true)
@@ -931,7 +938,7 @@ describe('Screens backed by the API', () => {
 
       await router.push('/leaves')
       await settle()
-      await wrapper.findAll('button').find((b) => b.text().includes('Leave Policies'))!.trigger('click')
+      await wrapper.find('select[aria-label="Leave section"]').setValue('policies')
       await settle()
       await wrapper.find('button[title="Delete Policy"]').trigger('click')
       await settle()
@@ -939,7 +946,7 @@ describe('Screens backed by the API', () => {
       await settle()
       expect(hasDelete('/app/leave_policies/p1')).toBe(true)
 
-      await wrapper.findAll('button').find((b) => b.text().includes('Holiday Calendar'))!.trigger('click')
+      await wrapper.find('select[aria-label="Leave section"]').setValue('holidays')
       await settle()
       await wrapper.find('button[title="Delete Holiday"]').trigger('click')
       await settle()
@@ -1152,9 +1159,9 @@ describe('Screens backed by the API', () => {
     stubBackend({ 'GET /app/resignations': [pending] })
     signIn(makeUser('Super Admin'))
     wrapper = await mountAt('/attendance?tab=approvals&sub=resignations')
-    const tab = wrapper.findAll('[role="tab"]').find((t) => t.text().includes('Resignations'))!
-    expect(tab.attributes('aria-selected')).toBe('true')
-    expect(tab.text()).toContain('1')
+    const type = wrapper.find('select[aria-label="Request type"]')
+    expect((type.element as HTMLSelectElement).value).toBe('resignations')
+    expect(type.find('option[value="resignations"]').text()).toContain('1 waiting')
     expect(wrapper.find('[data-section="approvals-resignations"]').text()).toContain('Asha Iyer')
     expect(wrapper.text()).toContain('Open Exit Management')
   })

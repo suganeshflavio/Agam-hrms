@@ -63,10 +63,10 @@ const refreshIfNeeded = async () => {
   const expiresAt = tokenStore.expiresAt()
   if (!token || !expiresAt || expiresAt - Date.now() > REFRESH_WINDOW_MS || expiresAt < Date.now()) return
 
-  refreshing ||= fetch(`${API_BASE_URL}/auth/refresh`, {
+  refreshing ||= fetchWaking(`${API_BASE_URL}/auth/refresh`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
-  })
+  }, true)
     .then(async (res) => {
       if (!res.ok) return
       const body = await res.json()
@@ -86,6 +86,37 @@ export interface RequestOptions {
   query?: Record<string, string | number | undefined | null>
   auth?: boolean
 }
+
+// ------------------------------------------------------------ waking server
+// The API sleeps when idle and needs a few seconds to start. Meanwhile the
+// host answers 502 (seen by the browser as a network failure, as that answer
+// has no CORS headers). Requests that are safe to repeat are retried for a
+// short while instead of failing straight away.
+const WAKE_RETRY_DELAYS_MS = [1000, 2000, 3000]
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Testing hook: how long to wait between wake-up retries. */
+export const setWakeRetryDelays = (delays: number[]) => {
+  WAKE_RETRY_DELAYS_MS.splice(0, WAKE_RETRY_DELAYS_MS.length, ...delays)
+}
+
+async function fetchWaking(url: string, init: RequestInit, retryable: boolean): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = retryable && attempt < WAKE_RETRY_DELAYS_MS.length
+    try {
+      const res = await fetch(url, init)
+      if (res.status !== 502 || !canRetry) return res
+    } catch (err) {
+      if (!canRetry) throw err
+    }
+    await sleep(WAKE_RETRY_DELAYS_MS[attempt] ?? 0)
+  }
+}
+
+// Safe to repeat: reads, sign-in and the token refresh (no data is changed).
+const REPEATABLE_POSTS = ['/auth/login', '/auth/zoho', '/auth/refresh', '/app/batch']
+const isRepeatable = (method: string, fullPath: string) =>
+  method === 'GET' || REPEATABLE_POSTS.includes(fullPath.split('?')[0] ?? '')
 
 // ------------------------------------------------------------ request batching
 // Reads (GET) a screen makes at the same moment are sent together to
@@ -133,11 +164,11 @@ async function flushReads() {
 
   let res: Response
   try {
-    res = await fetch(`${API_BASE_URL}/app/batch`, {
+    res = await fetchWaking(`${API_BASE_URL}/app/batch`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${tokenStore.get()}` },
       body: JSON.stringify({ requests: items.map((i) => i.path) }),
-    })
+    }, true)
   } catch {
     return oneByOne()
   }
@@ -181,11 +212,11 @@ async function sendRequest<T = any>(fullPath: string, method: string, body: unkn
 
   let res: Response
   try {
-    res = await fetch(url, {
+    res = await fetchWaking(url, {
       method,
       headers,
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
-    })
+    }, !isForm && isRepeatable(method, fullPath))
   } catch {
     throw { status: 0, data: 'Unable to reach the HRMS server. Please check your connection.' } as ApiError
   }
@@ -212,7 +243,7 @@ export async function apiBlob(path: string, query?: RequestOptions['query']): Pr
   const url = `${API_BASE_URL}${path}${params.toString() ? `?${params}` : ''}`
   let res: Response
   try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${tokenStore.get()}` } })
+    res = await fetchWaking(url, { headers: { Authorization: `Bearer ${tokenStore.get()}` } }, true)
   } catch {
     throw { status: 0, data: 'Unable to reach the HRMS server. Please check your connection.' } as ApiError
   }

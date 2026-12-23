@@ -57,12 +57,13 @@ const act = (r: RegularizationRequest, status: 'Approved' | 'Rejected') => {
     confirmLabel: isApprove ? 'Approve' : 'Reject',
     loadingLabel: isApprove ? 'Approving…' : 'Rejecting…',
     tone: isApprove ? 'success' : 'danger',
+    reasonLabel: isApprove ? undefined : 'Reason for rejecting',
     fallbackError: 'Could not update the request',
-    onConfirm: async () => {
+    onConfirm: async (reason) => {
       busyId.value = r.id
       message.value = ''
       try {
-        const res = await decide({ id: r.id, status })
+        const res = await decide({ id: r.id, status, remarks: reason || undefined })
         if (!res.error) message.value = `Request ${status.toLowerCase()}`
         return res
       } finally {
@@ -137,6 +138,7 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
             <span class="font-bold text-slate-800 dark:text-slate-100">{{ r.correctedCheckIn || '—' }} – {{ r.correctedCheckOut || '—' }}</span>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 break-words">“{{ r.reason }}”</p>
+          <p v-if="r.rejectionReason" class="text-xs text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Reason for rejection: {{ r.rejectionReason }}</p>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">

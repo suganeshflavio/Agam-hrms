@@ -499,9 +499,9 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Employees'],
     }),
-    verifyEmployeeDocument: builder.mutation<EmployeeDocument, { employeeId: string; documentId: string; status: 'Verified' | 'Rejected' }>({
-      async queryFn({ employeeId, documentId, status }) {
-        return runQuery(() => apiRequest(`/app/employees/${employeeId}/documents/${documentId}`, { method: 'PATCH', body: { status } }))
+    verifyEmployeeDocument: builder.mutation<EmployeeDocument, { employeeId: string; documentId: string; status: 'Verified' | 'Rejected'; remarks?: string }>({
+      async queryFn({ employeeId, documentId, status, remarks }) {
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/documents/${documentId}`, { method: 'PATCH', body: { status, remarks } }))
       },
       invalidatesTags: ['Employees'],
     }),
@@ -614,9 +614,9 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Regularizations'],
     }),
-    updateRegularizationStatus: builder.mutation<RegularizationRequest, { id: string; status: 'Approved' | 'Rejected' }>({
-      async queryFn({ id, status }) {
-        return runQuery(() => apiRequest(`/app/regularizations/${id}`, { method: 'PATCH', body: { status } }))
+    updateRegularizationStatus: builder.mutation<RegularizationRequest, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/regularizations/${id}`, { method: 'PATCH', body }))
       },
       invalidatesTags: ['Regularizations', 'Attendance', 'Stats'],
     }),
@@ -712,9 +712,9 @@ export const hrmsApi = createApi({
       },
       providesTags: ['RemoteWork'],
     }),
-    decideRemoteWork: builder.mutation<RemoteWorkRequest, { id: string; status: 'Approved' | 'Rejected' }>({
-      async queryFn({ id, status }) {
-        return runQuery(() => apiRequest(`/app/remote_work/${id}`, { method: 'PATCH', body: { status } }))
+    decideRemoteWork: builder.mutation<RemoteWorkRequest, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/remote_work/${id}`, { method: 'PATCH', body }))
       },
       invalidatesTags: ['RemoteWork', 'Attendance', 'Stats', 'PunchState'],
     }),
@@ -743,7 +743,7 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Resignations'],
     }),
-    decideResignation: builder.mutation<Resignation, { id: string; status: 'Approved' | 'Rejected'; lastWorkingDay?: string }>({
+    decideResignation: builder.mutation<Resignation, { id: string; status: 'Approved' | 'Rejected'; lastWorkingDay?: string; remarks?: string }>({
       async queryFn({ id, ...body }) {
         return runQuery(() => apiRequest(`/app/resignations/${id}`, { method: 'PATCH', body }))
       },
@@ -845,9 +845,9 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Leaves'],
     }),
-    decideLeaveEncashment: builder.mutation<LeaveEncashment, { id: string; status: 'Approved' | 'Rejected' }>({
-      async queryFn({ id, status }) {
-        return runQuery(() => apiRequest(`/app/leave_encashments/${id}`, { method: 'PATCH', body: { status } }))
+    decideLeaveEncashment: builder.mutation<LeaveEncashment, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/leave_encashments/${id}`, { method: 'PATCH', body }))
       },
       invalidatesTags: ['Leaves', 'Notifications'],
     }),
@@ -857,9 +857,9 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Leaves'],
     }),
-    updateLeaveStatus: builder.mutation<LeaveRequest, { id: string; status: 'Approved' | 'Rejected' }>({
-      async queryFn({ id, status }) {
-        return runQuery(() => apiRequest(`/app/leave_requests/${id}`, { method: 'PATCH', body: { status } }))
+    updateLeaveStatus: builder.mutation<LeaveRequest, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/leave_requests/${id}`, { method: 'PATCH', body }))
       },
       invalidatesTags: ['Leaves', 'Employees', 'Stats'],
     }),
