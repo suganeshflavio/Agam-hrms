@@ -2,17 +2,21 @@
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarRange, FolderKanban, Plus, Users } from '@lucide/vue'
+import { ArrowRight, CalendarRange, FolderKanban, ListTodo, Plus, Users } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
-import type { Project, ProjectStatus } from '@/types/hrms'
+import type { Project, ProjectStatus, Todo } from '@/types/hrms'
 import ProjectFormModal from '@/components/work/ProjectFormModal.vue'
 import { formatDay } from '@/components/attendance/time'
 
 // Every project (Projects & Tasks "Read"), otherwise the ones you manage or belong to.
 const router = useRouter()
-const { can } = usePermissions()
+const { can, user } = usePermissions()
+// HR / admin (everyone) and managers (their team) also get a board of non-project tasks.
+const canSeeGeneral = computed(() => user.value?.dataScope === 'all' || user.value?.dataScope === 'team')
+const { data: generalTasks } = useApiQuery<Todo[]>(hrmsApi.endpoints.getTodos, () => ({ view: 'general' as const }), { skip: () => !canSeeGeneral.value })
+const generalOpen = computed(() => (generalTasks.value || []).filter((t) => t.status !== 'Done').length)
 const canCreate = computed(() => can('projects', 'create'))
 const { data: projects, isLoading, error } = useApiQuery<Project[]>(hrmsApi.endpoints.getProjects)
 
@@ -51,6 +55,21 @@ const team = (p: Project) => [...(p.managerName ? [p.managerName] : []), ...p.me
       </button>
       </div>
     </div>
+
+    <button
+      v-if="canSeeGeneral" type="button" data-general-tasks
+      class="w-full text-left p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center gap-3"
+      @click="router.push('/projects/general-tasks')"
+    >
+      <div class="w-11 h-11 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0"><ListTodo class="w-5 h-5" /></div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-bold text-slate-900 dark:text-white">Non-project tasks</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          {{ user?.dataScope === 'team' ? 'Your team’s' : 'Everyone’s' }} personal and assigned tasks that aren't on a project · {{ generalOpen }} open of {{ generalTasks?.length || 0 }}
+        </p>
+      </div>
+      <ArrowRight class="w-4 h-4 text-slate-400 shrink-0" />
+    </button>
 
     <div class="scroll-row gap-2 max-w-full">
       <button
