@@ -88,7 +88,7 @@ const requestRemoveProject = () => {
 }
 
 // ---- Members
-const memberForm = ref({ employeeId: '', role: '' })
+const memberForm = ref({ employeeId: '' })
 const candidates = computed(() => {
   const taken = new Set([project.value?.managerId, ...(project.value?.members || []).map((m) => m.employeeId)])
   return (employees.value || []).filter((e) => e.isCurrent !== false && !taken.has(e.id))
@@ -97,10 +97,10 @@ const addNewMember = async () => {
   if (!project.value || !memberForm.value.employeeId) return
   const f = memberForm.value
   const { error: err } = await addMember({
-    projectId: project.value.id, employeeId: f.employeeId, role: f.role.trim(),
+    projectId: project.value.id, employeeId: f.employeeId,
   })
   if (err) return flash((err as ApiError).data || 'Could not add the member')
-  memberForm.value = { employeeId: '', role: '' }
+  memberForm.value = { employeeId: '' }
 }
 const requestDropMember = (employeeId: string, name: string) => {
   if (!project.value) return
@@ -213,15 +213,18 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
             <li v-if="project.managerName" class="flex items-center gap-2.5">
               <span class="w-8 h-8 rounded-full bg-gradient-to-br from-[#1989d9] to-[#044663] text-white text-[11px] font-bold flex items-center justify-center shrink-0">{{ initials(project.managerName) }}</span>
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ project.managerName }}</p>
-                <p class="text-[11px] text-slate-400">Project manager</p>
+                <p class="text-xs font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                  <span class="truncate">{{ project.managerName }}</span>
+                  <span class="shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase bg-[#1989d9]/10 text-[#0e6db3] dark:text-[#38a5e4]">Lead</span>
+                </p>
+                <p class="text-[11px] text-slate-400 truncate">{{ project.managerAccessRole || 'Project manager' }}</p>
               </div>
             </li>
             <li v-for="m in project.members" :key="m.employeeId" class="flex items-center gap-2.5">
               <span class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">{{ initials(m.name) }}</span>
               <div class="min-w-0 flex-1">
                 <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ m.name }}</p>
-                <p class="text-[11px] text-slate-400 truncate">{{ m.role || m.designation || 'Member' }}</p>
+                <p class="text-[11px] text-slate-400 truncate">{{ m.accessRole || 'Member' }}</p>
               </div>
               <button v-if="project.canManage" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove from project" @click="requestDropMember(m.employeeId, m.name)">
                 <UserMinus class="w-4 h-4" />
@@ -234,9 +237,8 @@ const inputCls = 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 bord
             <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Add member</p>
             <select v-model="memberForm.employeeId" :class="inputCls" aria-label="Employee">
               <option value="">Choose a person</option>
-              <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.firstName }} {{ e.lastName }}</option>
+              <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.firstName }} {{ e.lastName }}{{ e.role ? ` — ${e.role}` : "" }}</option>
             </select>
-            <input v-model="memberForm.role" type="text" :class="inputCls" placeholder="Role on the project (optional)" aria-label="Role" />
             <button type="submit" :disabled="!memberForm.employeeId || addingMember" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] disabled:opacity-50 cursor-pointer">
               <UserPlus class="w-4 h-4" /> Add to project
             </button>

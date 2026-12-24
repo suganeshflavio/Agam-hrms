@@ -23,13 +23,13 @@ const form = ref({
   endDate: props.project?.endDate || '',
   managerId: props.project?.managerId || '',
 })
-const members = ref<{ employeeId: string; role: string }[]>([])
+const members = ref<{ employeeId: string }[]>([])
 const error = ref('')
 
 const people = computed(() =>
-  (employees.value || []).filter((e) => e.isCurrent !== false).map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, designation: e.designation })),
+  (employees.value || []).filter((e) => e.isCurrent !== false).map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, designation: e.role || e.designation })),
 )
-const addRow = () => members.value.push({ employeeId: '', role: '' })
+const addRow = () => members.value.push({ employeeId: '' })
 
 const save = async () => {
   error.value = ''
@@ -38,11 +38,13 @@ const save = async () => {
   if (f.startDate && f.endDate && f.endDate < f.startDate) return (error.value = 'The end date must be on or after the start date')
   const chosen = members.value.filter((m) => m.employeeId)
   if (new Set(chosen.map((m) => m.employeeId)).size !== chosen.length) return (error.value = 'Each member can be added once')
+  if (form.value.managerId && chosen.some((m) => m.employeeId === form.value.managerId))
+    return (error.value = 'The project manager is already on the team — remove them from the members')
   const { data, error: err } = await saveProject({
     id: props.project?.id,
     name: f.name.trim(), clientName: f.clientName.trim(), description: f.description.trim(), status: f.status,
     startDate: f.startDate || '', endDate: f.endDate || '', managerId: f.managerId || '',
-    ...(editing ? {} : { members: chosen.map((m) => ({ employeeId: m.employeeId, role: m.role.trim() })) }),
+    ...(editing ? {} : { members: chosen.map((m) => ({ employeeId: m.employeeId })) }),
   })
   if (err) return (error.value = (err as ApiError).data || 'Could not save the project')
   emit('saved', data as Project)
@@ -110,12 +112,11 @@ const inputCls =
           </button>
         </div>
         <p v-if="!members.length" class="text-xs text-slate-400">No members yet — you can also add them later from the project page.</p>
-        <div v-for="(m, i) in members" :key="i" class="grid grid-cols-[1fr_8rem_auto] gap-2 items-center">
+        <div v-for="(m, i) in members" :key="i" class="grid grid-cols-[1fr_auto] gap-2 items-center">
           <select v-model="m.employeeId" :class="[inputCls, '!mt-0']" aria-label="Member">
             <option value="">Choose a person</option>
-            <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option>
+            <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}{{ p.designation ? ` — ${p.designation}` : '' }}</option>
           </select>
-          <input v-model="m.role" type="text" :class="[inputCls, '!mt-0']" placeholder="Role" aria-label="Role" />
           <button type="button" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove" @click="members.splice(i, 1)">
             <Trash2 class="w-4 h-4" />
           </button>

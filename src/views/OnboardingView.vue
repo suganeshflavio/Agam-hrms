@@ -492,7 +492,7 @@ const filteredCandidates = computed(() => {
                 :key="mgr.id"
                 :value="`${mgr.firstName} ${mgr.lastName}`"
               >
-                {{ mgr.firstName }} {{ mgr.lastName }} ({{ mgr.designation }} • {{ mgr.department }})
+                {{ mgr.firstName }} {{ mgr.lastName }} ({{ mgr.role || mgr.designation }} • {{ mgr.department }})
               </option>
             </select>
           </div>

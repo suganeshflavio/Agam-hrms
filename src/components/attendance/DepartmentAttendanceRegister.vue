@@ -103,7 +103,7 @@ const toggle = (name: string) => (collapsed.value[name] = !collapsed.value[name]
               <tr v-for="row in group.employees" :key="row.employeeId" class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
                 <td class="py-3 px-6">
                   <p class="font-semibold text-slate-900 dark:text-white">{{ row.employeeName }}</p>
-                  <p class="text-[11px] text-slate-400">{{ row.employeeCode }} · {{ row.designation }}</p>
+                  <p class="text-[11px] text-slate-400">{{ row.employeeCode }} · {{ row.accessRole || row.designation }}</p>
                 </td>
                 <td class="py-3 px-6 text-slate-500">{{ row.shift || '—' }}</td>
                 <td class="py-3 px-6 font-mono text-slate-700 dark:text-slate-200">{{ row.checkIn || '—' }}</td>

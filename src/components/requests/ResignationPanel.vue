@@ -229,7 +229,7 @@ const inputCls =
         <li v-for="r in others" :key="r.id" class="p-4 sm:px-6 flex flex-col xl:flex-row xl:items-center gap-3">
           <div class="xl:w-64 shrink-0">
             <p class="text-sm font-bold text-slate-900 dark:text-white">{{ r.employeeName }}</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400">{{ r.employeeCode }} · {{ r.designation }} · {{ r.department }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ r.employeeCode }} · {{ r.accessRole || r.designation }} · {{ r.department }}</p>
           </div>
           <div class="flex-1 min-w-0 space-y-1 text-xs">
             <p class="text-slate-600 dark:text-slate-300">
