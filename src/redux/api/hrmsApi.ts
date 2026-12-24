@@ -673,7 +673,7 @@ export const hrmsApi = createApi({
 
     // Todos: view "mine" (assigned to me), "team" (mine + ones I created + my projects' tasks),
     // "assigned" (I assigned to others) or "project" (a project's tasks)
-    getTodos: builder.query<Todo[], { view: 'mine' | 'team' | 'assigned' | 'project'; projectId?: string }>({
+    getTodos: builder.query<Todo[], { view: 'mine' | 'team' | 'assigned' | 'project' | 'general'; projectId?: string }>({
       async queryFn({ view, projectId }, api) {
         if ((view === 'mine' || view === 'team') && !hasOwnProfile(api)) return { data: [] }
         return runQuery(() => apiRequest('/app/todos', { query: { view, projectId } }))

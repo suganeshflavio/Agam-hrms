@@ -6,6 +6,7 @@ import DashboardView from '@/views/DashboardView.vue'
 import TodosView from '@/views/TodosView.vue'
 import ProjectsView from '@/views/ProjectsView.vue'
 import ProjectDetailView from '@/views/ProjectDetailView.vue'
+import GeneralTasksView from '@/views/GeneralTasksView.vue'
 import LoginView from '@/views/LoginView.vue'
 import AdminView from '@/views/AdminView.vue'
 import MasterDataView from '@/views/MasterDataView.vue'
@@ -152,6 +153,12 @@ const router = createRouter({
       path: '/projects',
       name: 'projects',
       component: ProjectsView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects/general-tasks',
+      name: 'general-tasks',
+      component: GeneralTasksView,
       meta: { requiresAuth: true },
     },
     {

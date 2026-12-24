@@ -415,6 +415,40 @@ describe('Screens backed by the API', () => {
     taskCounts: { todo: 1, inProgress: 0, done: 1 }, progress: 50, canManage: false, ...over,
   })
 
+  it('gives Super Admin a board of non-project tasks, filtered by person', async () => {
+    const fetchMock = stubBackend({
+      'GET /app/projects': [project()],
+      'GET /app/todos': [
+        todo({ projectId: undefined, projectName: undefined }),
+        todo({ id: '3', title: 'Renew passport', assigneeId: '14', assigneeName: 'Guna Sekar', status: 'In progress', overdue: false }),
+      ],
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/projects')
+    const card = wrapper.find('[data-general-tasks]')
+    expect(card.text()).toContain('Non-project tasks')
+    expect(card.text()).toContain('2 open of 2')
+    await card.trigger('click')
+    await settle()
+
+    expect(router.currentRoute.value.path).toBe('/projects/general-tasks')
+    expect(fetchMock.mock.calls.some(([url]) => new URL(String(url), 'http://localhost').searchParams.get('view') === 'general')).toBe(true)
+    expect(wrapper.find('[data-column="To do"]').text()).toContain('Prepare attendance report')
+    expect(wrapper.find('[data-column="In progress"]').text()).toContain('Renew passport')
+
+    await wrapper.find('select[aria-label="Person"]').setValue('14')
+    await settle()
+    expect(wrapper.text()).not.toContain('Prepare attendance report')
+    expect(wrapper.text()).toContain('Renew passport')
+  })
+
+  it('hides the non-project tasks board from employees', async () => {
+    stubBackend({ 'GET /app/projects': [project()] })
+    signIn(makeUser('General Employee', {}, { projects: { view: true } }))
+    wrapper = await mountAt('/projects')
+    expect(wrapper.find('[data-general-tasks]').exists()).toBe(false)
+  })
+
   it('shows My Tasks as one board, filtered by project', async () => {
     const fetchMock = stubBackend({
       'GET /app/projects': [project()],
