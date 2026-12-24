@@ -216,7 +216,7 @@ const formatCurrency = (val: number) => formatMoney(val)
             </span>
           </div>
           <p v-if="myEmployeeProfile" class="text-xs text-indigo-100 mt-1">
-            {{ myEmployeeProfile.designation }} • {{ myEmployeeProfile.department }} • Code: <span class="font-bold">{{ myEmployeeProfile.employeeCode }}</span>
+            {{ myEmployeeProfile.role || myEmployeeProfile.designation }} • {{ myEmployeeProfile.department }} • Code: <span class="font-bold">{{ myEmployeeProfile.employeeCode }}</span>
           </p>
           <p v-else class="text-xs text-indigo-100 mt-1">{{ NO_PROFILE_MESSAGE }}</p>
         </div>

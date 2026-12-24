@@ -70,7 +70,7 @@ const dueText = (e: ExitSummary) => (e.status === 'Exited' ? 'Exited' : e.daysLe
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
               <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ e.employeeName }}</p>
-              <p class="text-xs text-slate-500 truncate">{{ e.employeeCode }} · {{ e.designation }}</p>
+              <p class="text-xs text-slate-500 truncate">{{ e.employeeCode }} · {{ e.accessRole || e.designation }}</p>
             </div>
             <span class="px-2 py-1 rounded-lg text-[11px] font-bold shrink-0" :class="e.status === 'Exited' ? STATUS_CLS['Not applicable'] : STATUS_CLS.Pending">{{ dueText(e) }}</span>
           </div>

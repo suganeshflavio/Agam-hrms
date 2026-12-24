@@ -122,7 +122,7 @@ const dueText = (e: ExitSummary) => (e.status === 'Exited' ? 'Exited' : e.daysLe
             <div class="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center"><LogOut class="w-5 h-5" /></div>
             <div>
               <button type="button" class="text-lg font-bold text-slate-900 dark:text-white hover:text-[#1989d9] cursor-pointer" @click="router.push(`/employees/${current.employeeId}`)">{{ current.employeeName }}</button>
-              <p class="text-xs text-slate-500">{{ current.employeeCode }} · {{ current.designation }} · {{ current.department }}</p>
+              <p class="text-xs text-slate-500">{{ current.employeeCode }} · {{ current.accessRole || current.designation }} · {{ current.department }}</p>
             </div>
           </div>
           <div class="grid grid-cols-3 gap-2 text-xs">

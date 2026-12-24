@@ -130,6 +130,8 @@ export interface EducationRecord {
 export interface EmploymentRecord {
   company: string
   designation?: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   fromDate?: string
   toDate?: string
   lastCtc?: string
@@ -153,6 +155,8 @@ export interface ProbationRecord {
   employeeCode: string
   department: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   joiningDate: string
   probationEndDate?: string
   daysLeft?: number
@@ -185,6 +189,8 @@ export interface Employee {
   roleIds?: string[]
   department: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   grade: string
   branch: string
   reportingManagerId?: string
@@ -333,6 +339,8 @@ export interface AttendanceRegisterRow {
   employeeCode: string
   employeeName: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   department: string
   status: AttendanceDayStatus
   leaveType?: string
@@ -490,6 +498,8 @@ export interface Payslip {
   employeeCode: string
   department: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   bankAccount: string
   monthYear: string // e.g. "November 2026"
   paidDays: number
@@ -650,6 +660,8 @@ export interface Resignation {
   employeeCode: string
   department: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   submittedOn: string
   proposedLastDay: string
   lastWorkingDay?: string
@@ -682,6 +694,8 @@ export interface ProjectMember {
   employeeId: string
   name: string
   designation?: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   role?: string
   /** Share of the person's time on this project (1–100). */
   allocationPercent?: number
@@ -699,6 +713,7 @@ export interface Project {
   endDate?: string
   managerId?: string
   managerName?: string
+  managerAccessRole?: string
   members: ProjectMember[]
   taskCounts: { todo: number; inProgress: number; done: number }
   progress: number
@@ -762,6 +777,8 @@ export interface ExitSummary {
   employeeCode: string
   department: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   submittedOn: string
   lastWorkingDay: string
   daysLeft: number
@@ -885,6 +902,8 @@ export interface Celebration {
   employeeId: string
   employeeName: string
   designation: string
+  // Role from Roles & Permissions, shown in lists instead of the designation.
+  accessRole?: string
   department: string
   avatarUrl?: string
   occasion: 'Birthday' | 'Work anniversary'

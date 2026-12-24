@@ -117,7 +117,8 @@ const filteredEmployees = computed(() => {
       fullName.includes(q) ||
       (emp.email || '').toLowerCase().includes(q) ||
       (emp.employeeCode || '').toLowerCase().includes(q) ||
-      (emp.designation || '').toLowerCase().includes(q)
+      (emp.designation || '').toLowerCase().includes(q) ||
+      (emp.role || '').toLowerCase().includes(q)
 
     const matchesDept =
       selectedDepartment.value === 'All' || emp.department === selectedDepartment.value
@@ -425,7 +426,7 @@ const exportToCsv = () => {
                 </div>
               </td>
               <td class="py-4 px-6">
-                <p class="font-medium text-slate-900 dark:text-slate-100 text-xs">{{ emp.designation }}</p>
+                <p class="font-medium text-slate-900 dark:text-slate-100 text-xs">{{ emp.role || emp.designation }}</p>
                 <p class="text-xs text-slate-500 dark:text-slate-400">{{ emp.department }}</p>
               </td>
               <td class="py-4 px-6">

@@ -95,7 +95,7 @@ const input = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <button type="button" class="text-base font-bold text-slate-900 dark:text-white hover:text-[#1989d9] text-left cursor-pointer" @click="router.push(`/employees/${r.employeeId}`)">{{ r.employeeName }}</button>
-            <p class="text-xs text-slate-500 dark:text-slate-400">{{ r.employeeCode }} · {{ r.designation }} · {{ r.department }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ r.employeeCode }} · {{ r.accessRole || r.designation }} · {{ r.department }}</p>
           </div>
           <span class="px-2 py-1 rounded-lg text-[11px] font-bold shrink-0" :class="dueClass(r)">{{ dueLabel(r) }}</span>
         </div>
