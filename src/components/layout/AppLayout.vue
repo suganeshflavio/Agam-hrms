@@ -20,6 +20,8 @@ import {
   PanelLeftOpen,
   Sparkles,
   BarChart3,
+  Megaphone,
+  IdCard,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
@@ -73,6 +75,9 @@ const navSections = computed(() => {
         { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
         { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
         { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck, selfService: true },
+        // Everyone opens their own 360° profile; HR also reaches others' from Onboarding.
+        { name: 'My Profile', path: `/employees/${authUser.value?.employeeId}`, icon: IdCard, profileOnly: true },
+        { name: 'Announcements', path: '/updates', icon: Megaphone, everyone: true },
         { name: 'Reports', path: '/reports', icon: BarChart3, permission: 'attendance', team: true },
         // My Tasks only needs an employee profile; Self-Service follows its row in Roles & Permissions.
         { name: 'My Tasks', path: '/todos', icon: ListTodo, profileOnly: true },
@@ -80,6 +85,7 @@ const navSections = computed(() => {
       ].filter((item) =>
         ('selfService' in item && item.selfService && hasEmployeeProfile && can('self_service')) ||
         ('profileOnly' in item && hasEmployeeProfile) ||
+        'everyone' in item ||
         ('team' in item && authUser.value?.managesTeam) ||
         (item.permission ? can(item.permission) : false)),
     },
@@ -100,6 +106,9 @@ const navSections = computed(() => {
 const isActive = (path: string) => {
   if (!route || !route.path) return false
   if (path === '/') return route.path === '/'
+  // Your own profile highlights "My Profile", not the Onboarding list.
+  const myProfile = `/employees/${authUser.value?.employeeId}`
+  if (route.path === myProfile) return path === myProfile
   return route.path.startsWith(path)
 }
 

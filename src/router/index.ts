@@ -202,6 +202,11 @@ router.beforeEach((to) => {
     return '/change-password'
   }
 
+  // Everyone may open their own 360° profile, whatever their module access.
+  if (to.name === 'employee-profile' && user?.employeeId && String(to.params.id) === String(user.employeeId)) {
+    return true
+  }
+
   // Module access from Roles & Permissions (Read = can open the page)
   if (typeof to.meta.permission === 'string' && !can(user?.permissions, to.meta.permission as PermissionModule, 'view')) {
     return '/'

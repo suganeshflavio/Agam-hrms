@@ -122,7 +122,8 @@ const canManageAccounts = computed(() => can('admin', 'create'))
 const canEditEmployee = computed(() => can('employees', 'edit'))
 // Edit details: the onboarding wizard, pre-filled with this employee.
 const isEditOpen = ref(false)
-const canUploadDocuments = computed(() => can('employees', 'create') || can('employees', 'edit'))
+// HR uploads for anyone; employees upload their own compliance documents (HR then verifies).
+const canUploadDocuments = computed(() => can('employees', 'create') || can('employees', 'edit') || isSelf.value)
 const canVerifyDocuments = computed(() => can('employees', 'approve'))
 const isAccountBusy = ref(false)
 
@@ -377,12 +378,14 @@ const probationLabel = computed(() => {
     <!-- Back Navigation & Top Bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
       <button
+        v-if="can('employees')"
         @click="router.push('/employees')"
         class="self-start inline-flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
       >
         <ArrowLeft class="w-4 h-4" />
         <span>Back to Employee Onboarding</span>
       </button>
+      <h1 v-else class="text-lg font-extrabold text-slate-900 dark:text-white">My Profile</h1>
 
       <div class="flex flex-wrap items-center gap-2">
         <button

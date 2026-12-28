@@ -13,13 +13,14 @@ import type { Branch, Department, Employee, Grade, Shift, ApprovalWorkflow, Role
 import { shiftLabel } from '@/components/attendance/time'
 
 // Without +employee+ this onboards a new employee; with it, the same steps edit
-// that employee (documents and login are managed from the profile instead).
+// that employee (documents are managed from the profile; the login's access role
+// can be changed, or a login created, on the Team & Login step).
 const props = defineProps<{ employee?: Employee }>()
 const editing = !!props.employee
 const emit = defineEmits<{ close: []; created: [employee: Employee]; saved: [employee: Employee] }>()
 const router = useRouter()
 const dispatch = useAppDispatch()
-const { isSuperAdmin } = usePermissions()
+const { isSuperAdmin, can, user } = usePermissions()
 
 const { data: departments } = useApiQuery<Department[]>(hrmsApi.endpoints.getDepartments)
 const { data: branches } = useApiQuery<Branch[]>(hrmsApi.endpoints.getBranches)
@@ -30,7 +31,9 @@ const { data: workflows } = useApiQuery<ApprovalWorkflow[]>(hrmsApi.endpoints.ge
 const { data: roles } = useApiQuery<RolePermission[]>(hrmsApi.endpoints.getRoles)
 const [addEmployee, { isLoading: isCreating }] = useApiMutation(hrmsApi.endpoints.addEmployee)
 const [updateEmployee, { isLoading: isUpdating }] = useApiMutation(hrmsApi.endpoints.updateEmployee)
-const isSaving = computed(() => isCreating.value || isUpdating.value)
+const [createEmployeeLogin, { isLoading: isCreatingLogin }] = useApiMutation(hrmsApi.endpoints.createEmployeeLogin)
+const [updateAccessRole, { isLoading: isUpdatingRole }] = useApiMutation(hrmsApi.endpoints.updateAccessRole)
+const isSaving = computed(() => isCreating.value || isUpdating.value || isCreatingLogin.value || isUpdatingRole.value)
 
 // ---------------------------------------------------------------- form state
 const today = new Date().toISOString().split('T')[0] as string
@@ -131,11 +134,40 @@ const peopleOptions = computed(() =>
 )
 // Access roles come from HR Administration -> Roles & Permissions.
 // 'General Employee' = self-service only (no module access).
-const roleOptions = computed(() => [
-  { value: 'General Employee', label: 'Employee (self-service only)' },
-  ...(roles.value || []).map((r) => ({ value: r.id, label: r.roleName })),
-  ...(isSuperAdmin.value ? [{ value: 'Super Admin', label: 'Super Admin (full access)' }] : []),
-])
+// A role named "General Employee" in Roles & Permissions replaces the built-in option.
+// When editing, a built-in role the person already has (e.g. HR Manager) stays listed.
+const KEEP_ROLE = 'keep'
+const roleOptions = computed(() => {
+  const list = roles.value || []
+  const hasOwnEmployeeRole = list.some((r) => r.roleName.trim().toLowerCase() === 'general employee')
+  return [
+    ...(hasOwnEmployeeRole ? [] : [{ value: 'General Employee', label: 'Employee (self-service only)' }]),
+    ...list.map((r) => ({ value: r.id, label: r.roleName })),
+    ...(isSuperAdmin.value || form.loginRole === 'Super Admin' ? [{ value: 'Super Admin', label: 'Super Admin (full access)' }] : []),
+    ...(form.loginRole === KEEP_ROLE ? [{ value: KEEP_ROLE, label: `${props.employee?.role} (current)` }] : []),
+  ]
+})
+
+// Edit mode: the login's current access role, once Roles & Permissions has loaded.
+const hasLogin = !!props.employee?.hasLogin
+const isOwnRecord = !!props.employee && String(user.value?.employeeId) === String(props.employee.id)
+const canManageLogin = computed(() => can('admin', 'create') && !isOwnRecord && (!props.employee || props.employee.role !== 'Super Admin' || isSuperAdmin.value))
+const initialLoginRole = ref('')
+if (editing) {
+  form.createLogin = false
+  watch(roles, (list) => {
+    if (initialLoginRole.value || !list) return
+    const e = props.employee!
+    const own = (e.roleIds || []).find((id) => list.some((r) => r.id === id))
+    const value = !hasLogin ? 'General Employee'
+      : own ? own
+      : e.role === 'Super Admin' ? 'Super Admin'
+      : !e.role || e.role === 'General Employee' ? 'General Employee'
+      : KEEP_ROLE
+    form.loginRole = value
+    initialLoginRole.value = value
+  }, { immediate: true })
+}
 const loginRoleLabel = computed(() => roleOptions.value.find((o) => o.value === form.loginRole)?.label || form.loginRole)
 
 // ---------------------------------------------------------------- steps
@@ -309,7 +341,7 @@ const steps = [
   { title: 'Employment', icon: Briefcase },
   { title: 'Bank', icon: Landmark },
   { title: 'Documents', icon: FileText, optional: true },
-  { title: editing ? 'Team' : 'Team & Login', icon: Users, optional: true },
+  { title: 'Team & Login', icon: Users, optional: true },
   { title: 'Review', icon: ClipboardCheck },
 ]
 const step = ref(0)
@@ -535,7 +567,21 @@ const saveChanges = async () => {
     submitError.value = (error as ApiError)?.data || 'The changes could not be saved'
     return
   }
-  emit('saved', data as Employee)
+  let saved = data as Employee
+  if (canManageLogin.value) {
+    const login = hasLogin
+      ? (form.loginRole !== initialLoginRole.value && form.loginRole !== KEEP_ROLE ? updateAccessRole({ employeeId: e.id, role: form.loginRole }) : null)
+      : (form.createLogin ? createEmployeeLogin({ employeeId: e.id, role: form.loginRole }) : null)
+    if (login) {
+      const res = await login
+      if (res.error) {
+        submitError.value = `Details saved, but the login could not be updated: ${(res.error as ApiError)?.data || 'please try again'}`
+        return
+      }
+      saved = (res.data as Employee) || saved
+    }
+  }
+  emit('saved', saved)
   emit('close')
 }
 
@@ -702,6 +748,28 @@ const displayValue = (field: Field) => {
               </select>
             </div>
             <p v-if="errors.email && step === 4" class="text-xs font-medium text-rose-600">{{ errors.email }}</p>
+          </section>
+
+          <!-- Edit: change the login's access role, or create a login -->
+          <section v-if="step === 4 && editing" data-edit-login class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">Login &amp; access role</p>
+            <p v-if="!canManageLogin" class="text-xs text-slate-500">
+              {{ isOwnRecord ? "You can't change your own access role." : "Only HR administrators can change logins." }}
+              Current role: <strong>{{ props.employee?.role || 'No login' }}</strong>
+            </p>
+            <template v-else>
+              <p v-if="hasLogin" class="text-xs text-slate-500">Signs in as <strong>{{ props.employee?.email }}</strong>. Roles come from HR Administration → Roles &amp; Permissions.</p>
+              <label v-else class="flex items-center gap-3 cursor-pointer">
+                <input v-model="form.createLogin" type="checkbox" class="rounded border-slate-300 text-[#1989d9] focus:ring-[#1989d9]" />
+                <span class="text-sm text-slate-700 dark:text-slate-200">Create a login for this employee (password emailed to {{ form.email || 'their office email' }})</span>
+              </label>
+              <div v-if="hasLogin || form.createLogin" class="max-w-xs flex flex-col gap-1.5">
+                <label for="editLoginRole" class="text-sm font-medium text-slate-700 dark:text-slate-200">Access role</label>
+                <select id="editLoginRole" v-model="form.loginRole" :class="inputClass('loginRole')">
+                  <option v-for="o in roleOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+                </select>
+              </div>
+            </template>
           </section>
         </div>
 

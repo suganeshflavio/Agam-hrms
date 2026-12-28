@@ -297,6 +297,22 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Employees', 'Stats'],
     }),
+    // Login for an employee: create one, or change its access role (Roles & Permissions).
+    // role = a role id from Roles & Permissions, or 'General Employee' / 'Super Admin'.
+    createEmployeeLogin: builder.mutation<Employee, { employeeId: string; role: string }>({
+      async queryFn({ employeeId, role }) {
+        const body = /^\d+$/.test(role) ? { loginRoleId: role } : { loginRole: role }
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/account`, { method: 'POST', body }))
+      },
+      invalidatesTags: ['Employees'],
+    }),
+    updateAccessRole: builder.mutation<Employee, { employeeId: string; role: string }>({
+      async queryFn({ employeeId, role }) {
+        const body = /^\d+$/.test(role) ? { loginRoleId: role } : { loginRole: role }
+        return runQuery(() => apiRequest(`/app/employees/${employeeId}/account/role`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Employees', 'Roles'],
+    }),
     deleteEmployee: builder.mutation<boolean, string>({
       async queryFn(id) {
         return runQuery(() => apiRequest(`/app/employees/${id}`, { method: 'DELETE' }))
