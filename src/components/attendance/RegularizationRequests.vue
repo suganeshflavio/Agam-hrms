@@ -139,6 +139,7 @@ const STATUS: Record<RegularizationRequest['status'], string> = {
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 break-words">“{{ r.reason }}”</p>
           <p v-if="r.rejectionReason" class="text-xs text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Reason for rejection: {{ r.rejectionReason }}</p>
+          <p v-if="r.waitingFor" class="text-xs text-amber-600 dark:text-amber-400" data-waiting-for>Waiting for: {{ r.waitingFor }}</p>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">

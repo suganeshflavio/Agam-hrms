@@ -18,6 +18,7 @@ import {
   Trash2,
   UserCheck,
   Network,
+  Megaphone,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
@@ -27,9 +28,11 @@ import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
+import PoliciesPanel from '@/components/updates/PoliciesPanel.vue'
 import { refreshSession } from '@/services/sessionSync'
 
-const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments'>('company')
+const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments' | 'announcements'>('company')
 
 // Access from Roles & Permissions: HR Administration row
 // (Read = view, Write = add/edit, Delete = remove).
@@ -499,6 +502,7 @@ const handleCreateRole = async () => {
           { id: 'roles', label: 'Roles & Permissions', icon: ShieldCheck },
           { id: 'workflows', label: 'Approval Workflows', icon: GitBranch },
           { id: 'departments', label: 'Departments', icon: Network },
+          { id: 'announcements', label: 'Announcements & Policies', icon: Megaphone },
         ] as const"
         :key="t.id"
         @click="activeTab = t.id"
@@ -512,6 +516,12 @@ const handleCreateRole = async () => {
         <component :is="t.icon" class="w-4 h-4" />
         <span>{{ t.label }}</span>
       </button>
+    </div>
+
+    <!-- Announcements & policies: post, pin and target company news -->
+    <div v-if="activeTab === 'announcements'" class="space-y-5">
+      <AnnouncementsPanel />
+      <PoliciesPanel />
     </div>
 
     <!-- 1. Company Profile Tab -->

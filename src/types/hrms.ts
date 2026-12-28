@@ -86,6 +86,8 @@ export interface ApprovalWorkflow {
 export interface EmployeeDocument {
   // Set only when rejected: the reason the approver gave.
   rejectionReason?: string
+  // Pending only: who must act next, e.g. "HR (level 2 of 2)".
+  waitingFor?: string
   id: string
   title: string
   category: 'ID Proof' | 'Educational' | 'Contract' | 'Tax' | 'Certification' | 'Letter' | 'NDA' | 'Payslip' | 'BGV Report' | 'Policy' | 'Other' | string
@@ -371,6 +373,8 @@ export interface AttendanceCalendar {
 export interface RegularizationRequest {
   // Set only when rejected: the reason the approver gave.
   rejectionReason?: string
+  // Pending only: who must act next, e.g. "HR (level 2 of 2)".
+  waitingFor?: string
   id: string
   employeeId: string
   employeeName: string
@@ -407,11 +411,15 @@ export interface LeaveTypePolicy {
   encashable?: boolean
   /** Per year; empty = no limit. */
   maxEncashDays?: number | null
+  // Used when no Leave approval workflow is active (HR Administration -> Approval Workflows).
+  approvalFlow?: 'Manager only' | 'Manager, then HR' | 'HR only'
 }
 
 export interface LeaveEncashment {
   // Set only when rejected: the reason the approver gave.
   rejectionReason?: string
+  // Pending only: who must act next, e.g. "HR (level 2 of 2)".
+  waitingFor?: string
   id: string
   employeeId: string
   employeeName: string
@@ -454,6 +462,8 @@ export interface LeaveBalance {
 export interface LeaveRequest {
   // Set only when rejected: the reason the approver gave.
   rejectionReason?: string
+  // Pending only: who must act next, e.g. "HR (level 2 of 2)".
+  waitingFor?: string
   id: string
   employeeId: string
   employeeName: string
@@ -635,6 +645,8 @@ export type HRMSStats = HRMSDashboardStats
 export interface RemoteWorkRequest {
   // Set only when rejected: the reason the approver gave.
   rejectionReason?: string
+  // Pending only: who must act next, e.g. "HR (level 2 of 2)".
+  waitingFor?: string
   id: string
   employeeId: string
   employeeName: string
@@ -654,6 +666,8 @@ export interface RemoteWorkRequest {
 export interface Resignation {
   // Set only when rejected: the reason the approver gave.
   rejectionReason?: string
+  // Pending only: who must act next, e.g. "HR (level 2 of 2)".
+  waitingFor?: string
   id: string
   employeeId: string
   employeeName: string

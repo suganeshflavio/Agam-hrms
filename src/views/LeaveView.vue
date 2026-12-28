@@ -240,12 +240,14 @@ const policyForm = ref({
   documentAfterDays: 0,
   encashable: false,
   maxEncashDays: '' as number | '',
+  approvalFlow: 'Manager, then HR' as NonNullable<LeaveTypePolicy['approvalFlow']>,
 })
 const policyRulesPayload = () => ({
   requiresDocument: policyForm.value.requiresDocument,
   documentAfterDays: Number(policyForm.value.documentAfterDays) || 0,
   encashable: policyForm.value.encashable,
   maxEncashDays: policyForm.value.maxEncashDays === '' ? null : Number(policyForm.value.maxEncashDays),
+  approvalFlow: policyForm.value.approvalFlow,
 })
 
 // Supporting document for the leave being applied (e.g. a medical certificate).
@@ -299,6 +301,7 @@ const openAddPolicyModal = () => {
     documentAfterDays: 0,
     encashable: false,
     maxEncashDays: '',
+    approvalFlow: 'Manager, then HR',
   }
   isPolicyModalOpen.value = true
 }
@@ -319,6 +322,7 @@ const openEditPolicyModal = (p: LeaveTypePolicy) => {
     documentAfterDays: p.documentAfterDays || 0,
     encashable: !!p.encashable,
     maxEncashDays: p.maxEncashDays ?? '',
+    approvalFlow: p.approvalFlow || 'Manager, then HR',
   }
   isPolicyModalOpen.value = true
 }
@@ -612,6 +616,7 @@ const handleDeleteHoliday = (h: Holiday) => {
                 <td class="py-4 px-6 text-xs text-slate-600 dark:text-slate-300 max-w-xs">
                   <p class="truncate">{{ leave.reason }}</p>
                   <p v-if="leave.rejectionReason" class="mt-1 text-rose-600 dark:text-rose-400 break-words" data-rejection-reason>Rejected: {{ leave.rejectionReason }}</p>
+                  <p v-if="leave.waitingFor" class="text-xs text-amber-600 dark:text-amber-400" data-waiting-for>Waiting for: {{ leave.waitingFor }}</p>
                   <button v-if="leave.hasDocument" type="button" class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1989d9] hover:underline cursor-pointer" @click="openLeaveDocument(leave.id)">
                     <Paperclip class="w-3 h-3" /> View document
                   </button>
@@ -1036,6 +1041,16 @@ const handleDeleteHoliday = (h: Holiday) => {
                 day(s)
               </label>
             </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
+            <label for="policyApprovalFlow" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">Who approves</label>
+            <select id="policyApprovalFlow" v-model="policyForm.approvalFlow" class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+              <option value="Manager, then HR">Two levels — reporting manager, then HR</option>
+              <option value="Manager only">Reporting manager only</option>
+              <option value="HR only">HR only</option>
+            </select>
+            <p class="text-[11px] text-slate-500">Employees without a reporting manager always go to HR. An active Leave workflow in HR Administration → Approval Workflows takes priority over this.</p>
           </div>
 
           <div>
