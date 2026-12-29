@@ -218,6 +218,7 @@ export interface Employee {
   // Captured by the Add Employee wizard (backend: core_hrms)
   middleName?: string
   personalEmail?: string
+  workEmail?: string // blank until a new hire gets one; `email` falls back to the personal email
   nationality?: string
   maritalStatus?: string
   addressDetails?: { line?: string; city?: string; state?: string; postalCode?: string; country?: string }
@@ -393,6 +394,8 @@ export interface RegularizationRequest {
 // ==========================================
 export interface LeaveTypePolicy {
   id: string
+  /** Can be taken as a half day (default true). */
+  allowHalfDay?: boolean
   name: 'Annual' | 'Sick' | 'Casual' | 'Maternity/Paternity' | 'Compensatory' | 'Unpaid' | string
   leaveType?: string
   totalAllowedPerYear: number
@@ -477,6 +480,9 @@ export interface LeaveRequest {
   appliedOn: string
   /** The viewer applied for it (or it is theirs) and it is still pending. */
   canCancel?: boolean
+  /** A half-day leave (daysCount 0.5) and which half. */
+  halfDay?: boolean
+  halfDaySession?: 'First half' | 'Second half'
   /** A supporting document was uploaded (GET /app/leave_requests/:id/document). */
   hasDocument?: boolean
   /** True when the signed-in user can approve/reject the current step. */
