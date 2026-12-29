@@ -72,6 +72,8 @@ const tabFromRoute = () => (ESS_TABS.includes(route.query.tab as EssTab) ? (rout
 const activeTab = ref<EssTab>(tabFromRoute())
 watch(() => route.query.tab, () => (activeTab.value = tabFromRoute()))
 const isLeaveModalOpen = ref(false)
+// Errors from submitting the leave form, shown inside the popup (not behind it).
+const leaveFormError = ref('')
 const selectedPayslip = ref<Payslip | null>(null)
 const notification = ref('')
 
@@ -138,6 +140,7 @@ const openLeaveModal = () => {
     showNotification(NO_PROFILE_MESSAGE)
     return
   }
+  leaveFormError.value = ''
   isLeaveModalOpen.value = true
 }
 
@@ -166,8 +169,9 @@ const { handleSubmit, resetForm } = useForm<SelfLeaveValues>({
 })
 
 const onLeaveSubmit = handleSubmit(async (values) => {
+  leaveFormError.value = ''
   if (!hasEmployeeProfile.value || !myEmployeeProfile.value) {
-    showNotification(NO_PROFILE_MESSAGE)
+    leaveFormError.value = NO_PROFILE_MESSAGE
     return
   }
   const start = new Date(values.startDate)
@@ -186,7 +190,7 @@ const onLeaveSubmit = handleSubmit(async (values) => {
     reason: values.reason,
   })
   if (error) {
-    showNotification(error?.data || 'The leave request could not be submitted')
+    leaveFormError.value = error?.data || 'The leave request could not be submitted'
     return
   }
 
@@ -723,6 +727,8 @@ const formatCurrency = (val: number) => formatMoney(val)
             placeholder="Please specify reasons for this leave request..."
             required
           />
+
+          <p v-if="leaveFormError" role="alert" data-leave-form-error class="px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/60">{{ leaveFormError }}</p>
 
           <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
