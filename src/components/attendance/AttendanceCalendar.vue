@@ -65,13 +65,23 @@ const shiftMonth = (delta: number) => {
   year.value = d.getFullYear()
   month.value = d.getMonth()
 }
-// The last two years, newest first (future months have nothing to show).
-const monthOptions = computed(() =>
-  Array.from({ length: 24 }, (_, i) => {
+// From the month the employee joined up to this month, newest first
+// (the last two years until the joining date is known).
+const joinedOn = ref<string>()
+watch(calendar, (c) => c?.joinedOn !== undefined && (joinedOn.value = c.joinedOn || undefined), { immediate: true })
+watch(() => props.employeeId, () => (joinedOn.value = undefined))
+const firstMonthKey = computed(() => joinedOn.value?.slice(0, 7))
+const isFirstMonth = computed(() => !!firstMonthKey.value && monthKey.value <= firstMonthKey.value)
+const monthOptions = computed(() => {
+  const options: { value: string; label: string }[] = []
+  for (let i = 0; i < 600; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    return { value: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) }
-  }),
-)
+    const value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+    if (firstMonthKey.value ? value < firstMonthKey.value : i >= 24) break
+    options.push({ value, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) })
+  }
+  return options
+})
 const pickMonth = (key: string) => {
   const [y, m] = key.split('-').map(Number)
   if (!y || !m) return
@@ -85,7 +95,10 @@ const goToToday = () => {
 }
 // Keep a sensible day selected when the month changes.
 watch(monthKey, (key) => {
-  if (!selectedDate.value.startsWith(key)) selectedDate.value = key === todayIso.slice(0, 7) ? todayIso : `${key}-01`
+  if (selectedDate.value.startsWith(key)) return
+  if (key === todayIso.slice(0, 7)) selectedDate.value = todayIso
+  else if (joinedOn.value?.startsWith(key)) selectedDate.value = joinedOn.value
+  else selectedDate.value = `${key}-01`
 })
 
 // Monday-first grid, padded to whole weeks.
@@ -428,7 +441,10 @@ watch(monthKey, closePopup)
             <!-- Month picker, attached to the calendar -->
             <div class="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-700" data-month-bar>
               <div class="flex items-center gap-1 min-w-0">
-                <button class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Previous month" aria-label="Previous month" @click="shiftMonth(-1)">
+                <button
+                  class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  :title="isFirstMonth ? 'Joined this month' : 'Previous month'" aria-label="Previous month" :disabled="isFirstMonth" @click="shiftMonth(-1)"
+                >
                   <ChevronLeft class="w-4 h-4" />
                 </button>
                 <select
@@ -477,8 +493,12 @@ watch(monthKey, closePopup)
                   type="button"
                   :data-status="cell.status"
                   class="group relative h-14 sm:h-24 p-1 sm:p-2 border-b border-r border-slate-200 dark:border-slate-700 [&:nth-child(7n)]:border-r-0 flex flex-col items-center sm:items-stretch justify-between text-left transition-colors cursor-pointer focus:outline-hidden hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                  :class="[LOOK[cell.status].cell, selectedDate === cell.date ? '!bg-[#1989d9]/10 ring-2 ring-inset ring-[#1989d9]' : '']"
-                  :title="tooltip(cell)"
+                  :class="cell.beforeJoining
+                    ? '!bg-slate-100 dark:!bg-slate-800/70 opacity-60 !cursor-not-allowed'
+                    : [LOOK[cell.status].cell, selectedDate === cell.date ? '!bg-[#1989d9]/10 ring-2 ring-inset ring-[#1989d9]' : '']"
+                  :title="cell.beforeJoining ? 'Before your joining date' : tooltip(cell)"
+                  :disabled="cell.beforeJoining"
+                  :data-before-joining="cell.beforeJoining || undefined"
                   data-day-cell
                   :aria-haspopup="ownCalendar ? 'dialog' : undefined"
                   @click="openDay(cell, $event)"
@@ -513,7 +533,8 @@ watch(monthKey, closePopup)
 
                   <!-- Times / labels on larger screens -->
                   <span class="hidden sm:block w-full text-[10px] leading-tight font-semibold text-slate-500 dark:text-slate-400 truncate">
-                    <template v-if="cell.checkIn">{{ cell.checkIn }}<template v-if="cell.checkOut"> – {{ cell.checkOut }}</template></template>
+                    <template v-if="cell.beforeJoining">Not joined yet</template>
+                    <template v-else-if="cell.checkIn">{{ cell.checkIn }}<template v-if="cell.checkOut"> – {{ cell.checkOut }}</template></template>
                     <template v-else-if="cell.leaveType">{{ cell.leaveType }}</template>
                     <template v-else-if="cell.status === 'wfh'">Work from home</template>
                     <template v-else-if="cell.status === 'on_duty'">On duty</template>
