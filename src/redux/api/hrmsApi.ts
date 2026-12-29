@@ -873,6 +873,12 @@ export const hrmsApi = createApi({
       },
       invalidatesTags: ['Leaves'],
     }),
+    cancelLeaveRequest: builder.mutation<LeaveRequest, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/leave_requests/${id}/cancel`, { method: 'POST' }))
+      },
+      invalidatesTags: ['Leaves', 'Stats', 'Notifications'],
+    }),
     updateLeaveStatus: builder.mutation<LeaveRequest, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
       async queryFn({ id, ...body }) {
         return runQuery(() => apiRequest(`/app/leave_requests/${id}`, { method: 'PATCH', body }))

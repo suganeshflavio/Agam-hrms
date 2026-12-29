@@ -34,6 +34,8 @@ import FormInput from '@/components/forms/FormInput.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 import FormTextarea from '@/components/forms/FormTextarea.vue'
 import AppLogo from '@/components/common/AppLogo.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import ResignationPanel from '@/components/requests/ResignationPanel.vue'
 import RemoteWorkRequests from '@/components/requests/RemoteWorkRequests.vue'
 import PunchControl from '@/components/attendance/PunchControl.vue'
@@ -62,6 +64,7 @@ const { company, formatMoney } = useMoney()
 // Clock In / Clock Out with a work location (shared control).
 const { statusLabel: punchStatus } = usePunch()
 const [applyLeave, { isLoading: isApplyingLeave }] = useApiMutation(hrmsApi.endpoints.applyLeave)
+const [cancelLeave] = useApiMutation(hrmsApi.endpoints.cancelLeaveRequest)
 
 // Tab & Modal State
 type EssTab = 'overview' | 'leaves' | 'payslips' | 'attendance' | 'wfh' | 'resignation' | 'announcements' | 'policies'
@@ -200,6 +203,26 @@ const onLeaveSubmit = handleSubmit(async (values) => {
 })
 
 const formatCurrency = (val: number) => formatMoney(val)
+
+// Withdraw a pending leave application, after confirming.
+const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+const withdrawLeave = (leave: LeaveRequest) => {
+  const dates = leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} to ${leave.endDate}`
+  ask({
+    title: 'Cancel this leave application?',
+    message: `Are you sure you want to cancel the ${leave.leaveType} application for ${dates} (${leave.daysCount} day(s))? This can't be undone.`,
+    confirmLabel: 'Yes, cancel it',
+    cancelLabel: 'Keep it',
+    loadingLabel: 'Cancelling…',
+    tone: 'danger',
+    fallbackError: 'Could not cancel the leave',
+    onConfirm: async () => {
+      const res = await cancelLeave(leave.id)
+      if (!res.error) showNotification('Leave application cancelled')
+      return res
+    },
+  })
+}
 </script>
 
 <template>
@@ -550,11 +573,18 @@ const formatCurrency = (val: number) => formatMoney(val)
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
                         : leave.status === 'Pending'
                         ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                        : leave.status === 'Cancelled'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                         : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
                     ]"
                   >
                     {{ leave.status }}
                   </span>
+                  <button
+                    v-if="leave.canCancel" type="button" data-cancel-leave
+                    class="ml-1.5 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/40 cursor-pointer"
+                    @click="withdrawLeave(leave)"
+                  >Cancel</button>
                 </td>
               </tr>
             </tbody>
@@ -809,5 +839,6 @@ const formatCurrency = (val: number) => formatMoney(val)
         </div>
       </div>
     </div>
+    <ConfirmDialog v-bind="dialogProps" @cancel="cancelConfirm" @confirm="confirmAction" />
   </div>
 </template>
