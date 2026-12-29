@@ -15,7 +15,8 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 // Work-from-home applications: applied for a date range like leave and approved
 // through the company's WFH approval workflow. Approved days show as "WFH" in
 // the attendance calendar and count as attended (no clock-in needed).
-const props = withDefaults(defineProps<{ onlyMine?: boolean; from?: string; to?: string }>(), {
+// +applyDate+ (YYYY-MM-DD, from the attendance calendar) opens the form for that day.
+const props = withDefaults(defineProps<{ onlyMine?: boolean; from?: string; to?: string; applyDate?: string }>(), {
   onlyMine: false,
   from: undefined,
   to: undefined,
@@ -64,11 +65,13 @@ const showForm = ref(false)
 const form = ref({ fromDate: todayIso, toDate: todayIso, reason: '', kind: 'wfh' as 'wfh' | 'on_duty', dutyLocation: '' })
 const formError = ref('')
 const message = ref('')
-const openForm = () => {
-  form.value = { fromDate: todayIso, toDate: todayIso, reason: '', kind: 'wfh', dutyLocation: '' }
+const openFormOn = (date: string) => {
+  form.value = { fromDate: date, toDate: date, reason: '', kind: 'wfh', dutyLocation: '' }
   formError.value = ''
   showForm.value = true
 }
+const openForm = () => openFormOn(todayIso)
+watch(() => props.applyDate, (date) => date && /^\d{4}-\d{2}-\d{2}$/.test(date) && openFormOn(date), { immediate: true })
 // Weekdays in the range (the server also excludes holidays and weekly offs).
 const weekdays = computed(() => {
   const { fromDate, toDate } = form.value

@@ -31,6 +31,7 @@ import { useApiQuery, useApiMutation, useAppSelector } from '@/redux/vueAdapter'
 import type { Employee, LeaveRequest, Payslip, AttendanceRecord, LeaveBalance, LeaveTypePolicy } from '@/types/hrms'
 import { useMoney } from '@/composables/useMoney'
 import FormInput from '@/components/forms/FormInput.vue'
+import HalfDayPicker, { type HalfDaySession } from '@/components/leave/HalfDayPicker.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 import FormTextarea from '@/components/forms/FormTextarea.vue'
 import AppLogo from '@/components/common/AppLogo.vue'
@@ -144,6 +145,8 @@ const openLeaveModal = () => {
     return
   }
   leaveFormError.value = ''
+  halfDay.value = false
+  halfDaySession.value = 'First half'
   isLeaveModalOpen.value = true
 }
 
@@ -161,7 +164,7 @@ const selfLeaveSchema = z
   })
 type SelfLeaveValues = z.infer<typeof selfLeaveSchema>
 
-const { handleSubmit, resetForm } = useForm<SelfLeaveValues>({
+const { handleSubmit, resetForm, values: leaveValues } = useForm<SelfLeaveValues>({
   validationSchema: toTypedSchema(selfLeaveSchema),
   initialValues: {
     leaveType: '',
@@ -170,6 +173,16 @@ const { handleSubmit, resetForm } = useForm<SelfLeaveValues>({
     reason: '',
   },
 })
+
+// Half day: one working day, First half or Second half (leave types can switch it off).
+const halfDay = ref(false)
+const halfDaySession = ref<HalfDaySession>('First half')
+const halfDayAvailable = computed(
+  () =>
+    !!leaveValues.startDate && leaveValues.startDate === leaveValues.endDate &&
+    (leavePolicies.value || []).find((p) => p.name === leaveValues.leaveType)?.allowHalfDay !== false,
+)
+watch(halfDayAvailable, (ok) => !ok && (halfDay.value = false))
 
 const onLeaveSubmit = handleSubmit(async (values) => {
   leaveFormError.value = ''
@@ -181,6 +194,7 @@ const onLeaveSubmit = handleSubmit(async (values) => {
   const end = new Date(values.endDate)
   const diffTime = Math.abs(end.getTime() - start.getTime())
   const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1
+  const isHalf = halfDay.value && halfDayAvailable.value
 
   const { error } = await applyLeave({
     employeeId: currentUserId.value,
@@ -189,7 +203,8 @@ const onLeaveSubmit = handleSubmit(async (values) => {
     leaveType: values.leaveType as LeaveRequest['leaveType'],
     startDate: values.startDate,
     endDate: values.endDate,
-    daysCount: days,
+    daysCount: isHalf ? 0.5 : days,
+    ...(isHalf ? { halfDay: true, halfDaySession: halfDaySession.value } : {}),
     reason: values.reason,
   })
   if (error) {
@@ -505,7 +520,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
 
     <!-- WORK FROM HOME -->
     <div v-if="activeTab === 'wfh'">
-      <RemoteWorkRequests only-mine />
+      <RemoteWorkRequests only-mine :apply-date="typeof route.query.date === 'string' ? route.query.date : undefined" />
     </div>
 
     <!-- RESIGNATION -->
@@ -559,7 +574,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
                   {{ leave.startDate }} &rarr; {{ leave.endDate }}
                 </td>
                 <td class="py-4 px-6 font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                  {{ leave.daysCount }} days
+                  {{ leave.daysCount }} days<span v-if="leave.halfDay" class="block text-[10px] font-semibold text-slate-400">{{ leave.halfDaySession }}</span>
                 </td>
                 <td class="py-4 px-6 text-slate-500 dark:text-slate-400 max-w-xs">
                   <p class="truncate">{{ leave.reason }}</p>
@@ -750,6 +765,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
             <FormInput name="startDate" type="date" label="Start Date" required />
             <FormInput name="endDate" type="date" label="End Date" required />
           </div>
+          <HalfDayPicker v-model:half-day="halfDay" v-model:session="halfDaySession" :available="halfDayAvailable" />
 
           <FormTextarea
             name="reason"

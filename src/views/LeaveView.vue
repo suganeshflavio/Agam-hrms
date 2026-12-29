@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import { toTypedSchema } from '@vee-validate/zod'
 import { z } from 'zod'
@@ -24,6 +25,7 @@ import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation, useAppSelector } from '@/redux/vueAdapter'
 import type { LeaveRequest, Employee, LeaveTypePolicy, Holiday, LeaveBalance, Grade } from '@/types/hrms'
 import FormInput from '@/components/forms/FormInput.vue'
+import HalfDayPicker, { type HalfDaySession } from '@/components/leave/HalfDayPicker.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 import FormTextarea from '@/components/forms/FormTextarea.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -117,7 +119,7 @@ const leaveFormSchema = z
   })
 type LeaveFormValues = z.infer<typeof leaveFormSchema>
 
-const { handleSubmit, resetForm } = useForm<LeaveFormValues>({
+const { handleSubmit, resetForm, values: leaveValues } = useForm<LeaveFormValues>({
   validationSchema: toTypedSchema(leaveFormSchema),
   initialValues: {
     employeeId: '',
@@ -127,6 +129,20 @@ const { handleSubmit, resetForm } = useForm<LeaveFormValues>({
     reason: '',
   },
 })
+
+// Half day: one working day, First half or Second half (leave types can switch it off).
+const halfDay = ref(false)
+const halfDaySession = ref<HalfDaySession>('First half')
+const halfDayAvailable = computed(
+  () =>
+    !!leaveValues.startDate && leaveValues.startDate === leaveValues.endDate &&
+    (policies.value || []).find((p) => p.name === leaveValues.leaveType)?.allowHalfDay !== false,
+)
+watch(halfDayAvailable, (ok) => !ok && (halfDay.value = false))
+const resetHalfDay = () => {
+  halfDay.value = false
+  halfDaySession.value = 'First half'
+}
 
 const openRequestLeaveModal = () => {
   if (!canApplyForOthers.value && !currentUserId.value) {
@@ -146,6 +162,7 @@ const openRequestLeaveModal = () => {
   leaveDocument.value = null
   leaveDocumentError.value = ''
   leaveFormError.value = ''
+  resetHalfDay()
   isModalOpen.value = true
 }
 
@@ -161,6 +178,7 @@ const onSubmit = handleSubmit(async (values) => {
   const end = new Date(values.endDate)
   const diffTime = Math.abs(end.getTime() - start.getTime())
   const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1
+  const isHalf = halfDay.value && halfDayAvailable.value
 
   const { error } = await applyLeave({
     employeeId: empId,
@@ -169,7 +187,8 @@ const onSubmit = handleSubmit(async (values) => {
     leaveType: values.leaveType as LeaveRequest['leaveType'],
     startDate: values.startDate,
     endDate: values.endDate,
-    daysCount: days,
+    daysCount: isHalf ? 0.5 : days,
+    ...(isHalf ? { halfDay: true, halfDaySession: halfDaySession.value } : {}),
     reason: values.reason,
     document: leaveDocument.value,
   })
@@ -505,6 +524,26 @@ const handleDeleteHoliday = (h: Holiday) => {
     },
   })
 }
+
+// /leaves?apply=YYYY-MM-DD (from the attendance calendar) opens the form for
+// the signed-in employee on that day.
+const route = useRoute()
+const router = useRouter()
+watch(
+  () => route.query.apply,
+  (date) => {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+    router.replace({ query: { ...route.query, apply: undefined } })
+    if (!currentUserId.value) return showNotification(NO_PROFILE_MESSAGE)
+    resetForm({ values: { employeeId: currentUserId.value, leaveType: '', startDate: date, endDate: date, reason: '' } })
+    leaveDocument.value = null
+    leaveDocumentError.value = ''
+    leaveFormError.value = ''
+    resetHalfDay()
+    isModalOpen.value = true
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -649,7 +688,7 @@ const handleDeleteHoliday = (h: Holiday) => {
                   {{ leave.startDate }} &rarr; {{ leave.endDate }}
                 </td>
                 <td class="py-4 px-6 text-xs font-bold text-slate-800 dark:text-slate-200 font-mono">
-                  {{ leave.daysCount }} days
+                  {{ leave.daysCount }} days<span v-if="leave.halfDay" class="block text-[10px] font-semibold text-slate-400">{{ leave.halfDaySession }}</span>
                 </td>
                 <td class="py-4 px-6 text-xs text-slate-600 dark:text-slate-300 max-w-xs">
                   <p class="truncate">{{ leave.reason }}</p>
@@ -917,6 +956,7 @@ const handleDeleteHoliday = (h: Holiday) => {
             <FormInput name="startDate" type="date" label="Start Date" required />
             <FormInput name="endDate" type="date" label="End Date" required />
           </div>
+          <HalfDayPicker v-model:half-day="halfDay" v-model:session="halfDaySession" :available="halfDayAvailable" />
 
           <FormTextarea
             name="reason"

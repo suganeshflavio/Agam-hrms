@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   AlarmClock,
@@ -28,6 +28,7 @@ import {
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
+import { usePunch } from '@/composables/usePunch'
 import type { ApiError } from '@/services/apiClient'
 import type { AttendanceCalendar, AttendanceDayStatus, RegularizationRequest } from '@/types/hrms'
 import { STATUS_BADGE, STATUS_LABELS } from './statusStyles'
@@ -63,6 +64,19 @@ const shiftMonth = (delta: number) => {
   const d = new Date(year.value, month.value + delta, 1)
   year.value = d.getFullYear()
   month.value = d.getMonth()
+}
+// The last two years, newest first (future months have nothing to show).
+const monthOptions = computed(() =>
+  Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    return { value: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) }
+  }),
+)
+const pickMonth = (key: string) => {
+  const [y, m] = key.split('-').map(Number)
+  if (!y || !m) return
+  year.value = y
+  month.value = m - 1
 }
 const goToToday = () => {
   year.value = now.getFullYear()
@@ -195,14 +209,9 @@ const requestForDay = computed(() =>
   myRequests.value.filter((r) => r.date === selectedDate.value).sort((a, b) => Number(b.id) - Number(a.id))[0],
 )
 const REGULARIZABLE: AttendanceDayStatus[] = ['absent', 'not_marked', 'present', 'late', 'half_day']
-const canRequest = computed(
-  () =>
-    ownCalendar.value &&
-    !!selectedDay.value &&
-    selectedDay.value.date <= todayIso &&
-    REGULARIZABLE.includes(selectedDay.value.status) &&
-    !pendingDates.value.has(selectedDay.value.date),
-)
+const canRegularize = (day?: Day) =>
+  ownCalendar.value && !!day && day.date <= todayIso && REGULARIZABLE.includes(day.status) && !pendingDates.value.has(day.date)
+const canRequest = computed(() => canRegularize(selectedDay.value))
 
 const showForm = ref(false)
 const form = ref({ checkIn: '', checkOut: '', reason: '' })
@@ -282,6 +291,93 @@ const applyWfh = () => router.push({ path: '/self-service', query: { tab: 'wfh' 
 const regularizeSelected = () => {
   if (canRequest.value) openForm()
 }
+
+// ---- Day popup (own calendar): the actions that fit the clicked day.
+const POPUP_W = 256
+const popup = ref<{ date: string; top: number; left: number; above: boolean } | null>(null)
+const popupEl = ref<HTMLElement | null>(null)
+const detailsEl = ref<HTMLElement | null>(null)
+const popDay = computed(() => (popup.value ? calendar.value?.days.find((d) => d.date === popup.value?.date) : undefined))
+let anchor: HTMLElement | null = null
+const closePopup = () => {
+  popup.value = null
+  anchor = null
+}
+// Positions the popup under (or above) the clicked day; it follows the day on scroll.
+const placePopup = () => {
+  if (!popup.value || !anchor) return
+  const rect = anchor.getBoundingClientRect()
+  if (rect.bottom < 0 || rect.top > window.innerHeight) return closePopup()
+  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - POPUP_W / 2), window.innerWidth - POPUP_W - 8)
+  const above = rect.bottom + 280 > window.innerHeight && rect.top > 280
+  popup.value = { ...popup.value, left, top: above ? rect.top - 6 : rect.bottom + 6, above }
+}
+
+const openDay = (cell: Day, ev: MouseEvent) => {
+  selectedDate.value = cell.date
+  if (!ownCalendar.value) return
+  if (popup.value?.date === cell.date) return closePopup()
+  punch.error.value = ''
+  anchor = ev.currentTarget as HTMLElement
+  popup.value = { date: cell.date, left: 0, top: 0, above: false }
+  placePopup()
+}
+
+const daysFromToday = (iso: string) =>
+  Math.round((new Date(`${iso}T00:00:00`).getTime() - new Date(`${todayIso}T00:00:00`).getTime()) / 86_400_000)
+const punch = usePunch()
+const popActions = computed(() => {
+  const d = popDay.value
+  if (!d) return null
+  const s = punch.state.value
+  const working = d.status !== 'holiday' && d.status !== 'weekly_off'
+  const isToday = d.date === todayIso
+  const canPunchToday = isToday && punch.hasEmployeeProfile.value && !!s && s.wfhToday !== 'Approved'
+  return {
+    clockIn: canPunchToday && !s?.clockedIn && !s?.doneForDay,
+    clockOut: isToday && !!s?.clockedIn,
+    regularize: canRegularize(d),
+    leave: working && d.status !== 'on_leave',
+    // The WFH form accepts dates up to 60 days either side of today.
+    wfh: working && !['wfh', 'on_duty', 'on_leave'].includes(d.status) && !d.wfhPending && Math.abs(daysFromToday(d.date)) <= 60,
+  }
+})
+const hasPopActions = computed(() => !!popActions.value && Object.values(popActions.value).some(Boolean))
+
+const popClock = async (location: 'Office' | 'Client location') => {
+  const ok = await punch.press(punch.state.value?.clockedIn ? punch.state.value.location || 'Office' : location)
+  if (ok) closePopup()
+}
+const popRegularize = () => {
+  closePopup()
+  openForm()
+  nextTick(() => detailsEl.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
+}
+const popLeave = (date: string) => router.push({ path: '/leaves', query: { apply: date } })
+const popWfh = (date: string) => router.push({ path: '/self-service', query: { tab: 'wfh', date } })
+const popLabel = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' })
+
+const onPointerDown = (e: PointerEvent) => {
+  const t = e.target as HTMLElement | null
+  if (!popup.value || !t) return
+  if (popupEl.value?.contains(t) || t.closest('[data-day-cell]')) return
+  closePopup()
+}
+const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closePopup()
+onMounted(() => {
+  document.addEventListener('pointerdown', onPointerDown)
+  document.addEventListener('keydown', onKey)
+  window.addEventListener('scroll', placePopup, true)
+  window.addEventListener('resize', placePopup)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onPointerDown)
+  document.removeEventListener('keydown', onKey)
+  window.removeEventListener('scroll', placePopup, true)
+  window.removeEventListener('resize', placePopup)
+})
+watch(monthKey, closePopup)
 </script>
 
 <template>
@@ -294,29 +390,8 @@ const regularizeSelected = () => {
         </div>
         <div class="min-w-0">
           <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ title }}</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">{{ summary.marked }} day(s) marked · {{ summary.missed }} missed this month</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">{{ summary.marked }} day(s) marked · {{ summary.missed }} missed in {{ monthLabel }}</p>
         </div>
-      </div>
-      <div class="flex items-center gap-2 self-stretch sm:self-auto">
-        <div class="flex flex-1 sm:flex-none items-center gap-1 p-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <button class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Previous month" @click="shiftMonth(-1)">
-            <ChevronLeft class="w-4 h-4" />
-          </button>
-          <span class="flex-1 sm:flex-none sm:min-w-36 text-center text-sm font-bold text-slate-800 dark:text-slate-100">{{ monthLabel }}</span>
-          <button
-            class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-            title="Next month" :disabled="isCurrentMonth" @click="shiftMonth(1)"
-          >
-            <ChevronRight class="w-4 h-4" />
-          </button>
-        </div>
-        <button
-          v-if="!isCurrentMonth"
-          class="px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] shadow-sm shadow-[#1989d9]/30 cursor-pointer"
-          @click="goToToday"
-        >
-          Today
-        </button>
       </div>
     </div>
 
@@ -349,11 +424,40 @@ const regularizeSelected = () => {
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_20rem] gap-5">
         <!-- Calendar -->
         <div class="min-w-0 space-y-5">
-          <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div class="grid grid-cols-7 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30">
+          <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xs overflow-hidden">
+            <!-- Month picker, attached to the calendar -->
+            <div class="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-700" data-month-bar>
+              <div class="flex items-center gap-1 min-w-0">
+                <button class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Previous month" aria-label="Previous month" @click="shiftMonth(-1)">
+                  <ChevronLeft class="w-4 h-4" />
+                </button>
+                <select
+                  :value="monthKey" aria-label="Month" data-month-select
+                  class="min-w-0 pl-3 pr-8 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]"
+                  @change="pickMonth(($event.target as HTMLSelectElement).value)"
+                >
+                  <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
+                </select>
+                <button
+                  class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  title="Next month" aria-label="Next month" :disabled="isCurrentMonth" @click="shiftMonth(1)"
+                >
+                  <ChevronRight class="w-4 h-4" />
+                </button>
+              </div>
+              <button
+                class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                :class="isCurrentMonth ? 'border-slate-200 dark:border-slate-700 text-slate-400 cursor-default' : 'border-[#1989d9] bg-[#1989d9] text-white hover:bg-[#1478c0]'"
+                :disabled="isCurrentMonth"
+                @click="goToToday"
+              >
+                Today
+              </button>
+            </div>
+            <div class="grid grid-cols-7 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/30">
               <span
                 v-for="(d, i) in weekdays" :key="i"
-                class="py-2.5 text-center text-[10px] sm:text-xs font-bold uppercase tracking-wide"
+                class="py-2.5 text-center text-[10px] sm:text-xs font-bold uppercase tracking-wide border-r border-slate-200 dark:border-slate-700 last:border-r-0"
                 :class="i >= 5 ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'"
               >
                 <span class="sm:hidden">{{ d.short }}</span><span class="hidden sm:inline">{{ d.long }}</span>
@@ -362,20 +466,22 @@ const regularizeSelected = () => {
 
             <!-- Loading skeleton -->
             <div v-if="isLoading && !cells.length" class="grid grid-cols-7">
-              <div v-for="i in 35" :key="i" class="h-14 sm:h-24 border-b border-r border-slate-100 dark:border-slate-800 animate-pulse bg-slate-50 dark:bg-slate-800/40"></div>
+              <div v-for="i in 35" :key="i" class="h-14 sm:h-24 border-b border-r border-slate-200 dark:border-slate-700 [&:nth-child(7n)]:border-r-0 animate-pulse bg-slate-50 dark:bg-slate-800/40"></div>
             </div>
 
             <div v-else class="grid grid-cols-7" :class="isLoading ? 'opacity-60' : ''">
               <template v-for="(cell, i) in cells" :key="i">
-                <div v-if="!cell" class="h-14 sm:h-24 border-b border-r border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40"></div>
+                <div v-if="!cell" class="h-14 sm:h-24 border-b border-r border-slate-200 dark:border-slate-700 [&:nth-child(7n)]:border-r-0 bg-slate-50/40 dark:bg-slate-900/40"></div>
                 <button
                   v-else
                   type="button"
                   :data-status="cell.status"
-                  class="group relative h-14 sm:h-24 p-1 sm:p-2 border-b border-r border-slate-100 dark:border-slate-800 flex flex-col items-center sm:items-stretch justify-between text-left transition-colors cursor-pointer focus:outline-hidden hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                  class="group relative h-14 sm:h-24 p-1 sm:p-2 border-b border-r border-slate-200 dark:border-slate-700 [&:nth-child(7n)]:border-r-0 flex flex-col items-center sm:items-stretch justify-between text-left transition-colors cursor-pointer focus:outline-hidden hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   :class="[LOOK[cell.status].cell, selectedDate === cell.date ? '!bg-[#1989d9]/10 ring-2 ring-inset ring-[#1989d9]' : '']"
                   :title="tooltip(cell)"
-                  @click="selectedDate = cell.date"
+                  data-day-cell
+                  :aria-haspopup="ownCalendar ? 'dialog' : undefined"
+                  @click="openDay(cell, $event)"
                 >
                   <div class="flex items-center justify-between w-full">
                     <span
@@ -447,7 +553,7 @@ const regularizeSelected = () => {
         <!-- Side panel -->
         <div class="space-y-5 min-w-0">
           <!-- Day details -->
-          <aside class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 sm:p-5">
+          <aside ref="detailsEl" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-4 sm:p-5">
           <template v-if="selectedDay">
             <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Day details</p>
             <h3 class="mt-1 text-sm font-bold text-slate-900 dark:text-white">{{ selectedLabel }}</h3>
@@ -610,5 +716,72 @@ const regularizeSelected = () => {
         </div>
       </div>
     </template>
+    <!-- Day popup: actions for the clicked day -->
+    <Teleport to="body">
+      <div
+        v-if="popup && popDay && popActions"
+        ref="popupEl"
+        role="dialog"
+        :aria-label="`Actions for ${popLabel(popDay.date)}`"
+        data-day-popup
+        class="fixed z-50 w-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl shadow-slate-900/10 p-3"
+        :style="{ top: `${popup.top}px`, left: `${popup.left}px`, transform: popup.above ? 'translateY(-100%)' : undefined }"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-slate-900 dark:text-white">{{ popLabel(popDay.date) }}</p>
+            <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold" :class="STATUS_BADGE[popDay.status]">
+              {{ STATUS_LABELS[popDay.status] }}<template v-if="popDay.leaveType"> · {{ popDay.leaveType }}</template>
+            </span>
+            <p v-if="popDay.checkIn" class="mt-1 text-[11px] font-mono text-slate-500">{{ popDay.checkIn }} – {{ popDay.checkOut || (popDay.date === todayIso ? 'Working' : 'no check-out') }}</p>
+            <p v-else-if="popDay.holidayName" class="mt-1 text-[11px] font-semibold" :class="popDay.optionalHoliday ? 'text-amber-600' : 'text-cyan-700 dark:text-cyan-300'">
+              {{ popDay.optionalHoliday ? 'Optional holiday · ' : '' }}{{ popDay.holidayName }}
+            </p>
+          </div>
+          <button type="button" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Close" @click="closePopup">
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <div class="mt-3 flex flex-col gap-1.5">
+          <template v-if="popActions.clockIn">
+            <button type="button" data-pop-action="clock-in" :disabled="punch.punching.value"
+              class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-[#1989d9] text-white hover:bg-[#1478c0] disabled:opacity-50 cursor-pointer"
+              @click="popClock('Office')">
+              <LogIn class="w-4 h-4" /> {{ punch.punching.value ? 'Syncing…' : 'Clock in · Office' }}
+            </button>
+            <button type="button" :disabled="punch.punching.value"
+              class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              @click="popClock('Client location')">
+              <Briefcase class="w-4 h-4 text-slate-500" /> Clock in · Client location
+            </button>
+          </template>
+          <button v-if="popActions.clockOut" type="button" data-pop-action="clock-out" :disabled="punch.punching.value"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+            @click="popClock('Office')">
+            <LogOut class="w-4 h-4" /> {{ punch.punching.value ? 'Syncing…' : 'Clock out' }}
+          </button>
+          <button v-if="popActions.regularize" type="button" data-pop-action="regularize"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-amber-50 hover:border-amber-200 dark:hover:bg-amber-950/30 cursor-pointer"
+            @click="popRegularize">
+            <FilePenLine class="w-4 h-4 text-amber-500" /> {{ requestForDay?.status === 'Rejected' ? 'Request regularization again' : 'Request regularization' }}
+          </button>
+          <button v-if="popActions.wfh" type="button" data-pop-action="wfh"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-sky-50 hover:border-sky-200 dark:hover:bg-sky-950/30 cursor-pointer"
+            @click="popWfh(popDay.date)">
+            <Home class="w-4 h-4 text-sky-500" /> Apply WFH / on duty
+          </button>
+          <button v-if="popActions.leave" type="button" data-pop-action="leave"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-violet-50 hover:border-violet-200 dark:hover:bg-violet-950/30 cursor-pointer"
+            @click="popLeave(popDay.date)">
+            <Plane class="w-4 h-4 text-violet-500" /> Apply leave
+          </button>
+          <p v-if="pendingDates.has(popDay.date)" class="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Regularization pending approval.</p>
+          <p v-if="popDay.wfhPending" class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Work from home pending approval.</p>
+          <p v-if="!hasPopActions && !pendingDates.has(popDay.date) && !popDay.wfhPending" class="text-[11px] text-slate-500">Nothing to do for this day.</p>
+          <p v-if="punch.error.value" class="text-[11px] font-semibold text-rose-600 break-words">{{ punch.error.value }}</p>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

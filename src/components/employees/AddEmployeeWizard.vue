@@ -9,7 +9,7 @@ import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation, useApiQuery, useAppDispatch, useAppSelector } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
 import { apiRequest, type ApiError } from '@/services/apiClient'
-import type { Branch, Department, Employee, Grade, Shift, RolePermission } from '@/types/hrms'
+import type { Branch, Department, Employee, Grade, Shift, ApprovalWorkflow, RolePermission } from '@/types/hrms'
 import { shiftLabel } from '@/components/attendance/time'
 
 // Without +employee+ this onboards a new employee; with it, the same steps edit
@@ -27,6 +27,7 @@ const { data: branches } = useApiQuery<Branch[]>(hrmsApi.endpoints.getBranches)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
 const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmployees)
 const { data: shifts } = useApiQuery<Shift[]>(hrmsApi.endpoints.getShifts)
+const { data: workflows } = useApiQuery<ApprovalWorkflow[]>(hrmsApi.endpoints.getWorkflows)
 const { data: roles } = useApiQuery<RolePermission[]>(hrmsApi.endpoints.getRoles)
 const [addEmployee, { isLoading: isCreating }] = useApiMutation(hrmsApi.endpoints.addEmployee)
 const [updateEmployee, { isLoading: isUpdating }] = useApiMutation(hrmsApi.endpoints.updateEmployee)
@@ -50,7 +51,7 @@ const form = reactive({
   emergencyName: '', emergencyRelation: '', emergencyPhone: '',
   // employment
   email: '', department: '', designation: '', branch: '', grade: '', employmentType: 'Full-time', status: 'Active',
-  joiningDate: today, probationEndDate: '', noticePeriodDays: '' as string | number, salary: '' as string | number, shift: '',
+  joiningDate: today, probationEndDate: '', noticePeriodDays: '' as string | number, salary: '' as string | number, shift: '', approvalWorkflow: '',
   // bank & statutory
   bankName: '', accountName: '', accountNumber: '', routingCode: '', accountType: 'Savings', panNumber: '', uanNumber: '',
   // team & access
@@ -74,11 +75,11 @@ if (props.employee) {
     personalEmail: e.personalEmail || '', phone: e.phone || '',
     address: a.line || e.address || '', city: a.city || '', state: a.state || '', postalCode: a.postalCode || '', country: a.country || '',
     emergencyName: contact?.name || '', emergencyRelation: contact?.relation || '', emergencyPhone: contact?.phone || '',
-    email: e.email || '', department: e.department || '', designation: e.designation || '', branch: e.branch || '',
+    email: e.workEmail ?? e.email ?? '', department: e.department || '', designation: e.designation || '', branch: e.branch || '',
     grade: e.grade || '', employmentType: e.employmentType || 'Full-time',
     status: e.status === 'On Leave' ? 'Active' : e.status,
     joiningDate: e.joiningDate || today, probationEndDate: e.probationEndDate || '',
-    salary: e.salary ? String(e.salary) : '', shift: e.shift || '',
+    salary: e.salary ? String(e.salary) : '', shift: e.shift || '', approvalWorkflow: e.approvalWorkflow || '',
     bankName: e.bankDetails?.bankName || '', accountName: e.bankDetails?.accountName || '', accountNumber: '',
     routingCode: e.bankDetails?.routingCode || '', accountType: e.bankDetails?.accountType || 'Savings',
     panNumber: '', uanNumber: e.uanNumber || '',
@@ -125,6 +126,7 @@ const departmentOptions = computed(() => (departments.value || []).map((d) => ({
 const branchOptions = computed(() => (branches.value || []).map((b) => ({ value: b.name, label: b.name })))
 const gradeOptions = computed(() => (grades.value || []).map((g) => ({ value: g.name, label: g.name })))
 const shiftOptions = computed(() => (shifts.value || []).map((s) => ({ value: s.name, label: shiftLabel(s) })))
+const workflowOptions = computed(() => (workflows.value || []).map((w) => ({ value: w.workflowName, label: w.workflowName })))
 const peopleOptions = computed(() =>
   (employees.value || [])
     .filter((e) => e.isCurrent !== false)
@@ -231,7 +233,7 @@ const sections: { title: string; fields: Field[] }[][] = [
         { key: 'nationality', label: 'Nationality', placeholder: 'e.g. Indian', validate: placeRule },
         { key: 'phone', label: 'Mobile Phone', type: 'tel', required: !editing, placeholder: '+91 98765 43210',
           validate: mobileRule },
-        { key: 'personalEmail', label: 'Personal Email', type: 'email', placeholder: 'name@gmail.com', validate: emailRule },
+        { key: 'personalEmail', label: 'Personal Email', type: 'email', required: !editing, placeholder: 'name@gmail.com', validate: emailRule },
       ],
     },
     {
@@ -271,7 +273,7 @@ const sections: { title: string; fields: Field[] }[][] = [
     {
       title: 'Role & placement',
       fields: [
-        { key: 'email', label: 'Work Email', type: 'email', required: true, placeholder: 'name@company.com', validate: emailRule },
+        { key: 'email', label: 'Work Email', type: 'email', placeholder: 'Optional — add once issued', validate: emailRule },
         { key: 'department', label: 'Department', type: 'select', required: true, options: () => departmentOptions.value },
         { key: 'designation', label: 'Designation', required: true, placeholder: 'e.g. Software Engineer', validate: maxLength(100) },
         { key: 'branch', label: 'Branch / Location', type: 'select', required: true, options: () => branchOptions.value },
@@ -295,6 +297,7 @@ const sections: { title: string; fields: Field[] }[][] = [
           validate: (v) => (!Number.isFinite(Number(v)) || Number(v) < 1000 ? 'Enter the annual salary (at least 1,000)'
             : Number(v) > MAX_SALARY ? `Annual salary cannot exceed ${MAX_SALARY.toLocaleString('en-IN')}` : null) },
         { key: 'shift', label: 'Work Shift', type: 'select', options: () => shiftOptions.value },
+        { key: 'approvalWorkflow', label: 'Approval Workflow', type: 'select', options: () => workflowOptions.value },
       ],
     },
   ],
@@ -348,6 +351,9 @@ const submitError = ref('')
 const visibleFields = (index: number) =>
   (sections[index] || []).flatMap((s) => s.fields).filter((f) => !f.visible || f.visible())
 
+// New hires often have no work email yet: the login uses the personal email until then.
+const loginEmail = computed(() => form.email.trim() || form.personalEmail.trim())
+
 const validateStep = (index: number): boolean => {
   let ok = true
   for (const field of visibleFields(index)) {
@@ -360,8 +366,8 @@ const validateStep = (index: number): boolean => {
       delete errors[field.key]
     }
   }
-  if (index === 4 && form.createLogin && !form.email) {
-    errors.email = 'A work email is needed to create a login'
+  if (index === 4 && form.createLogin && !loginEmail.value) {
+    errors.email = 'A work or personal email is needed to create a login'
     ok = false
   }
   return ok
@@ -451,8 +457,8 @@ const onFiles = (event: Event) => {
 const removeDocument = (index: number) => documents.value.splice(index, 1)
 
 const initialPasswordPreview = computed(() => {
-  const prefix = (form.email.split('@')[0] || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4)
-  if (!form.email) return 'xxxx@123'
+  const prefix = (loginEmail.value.split('@')[0] || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4)
+  if (!loginEmail.value) return 'xxxx@123'
   return prefix.length === 4 ? `${prefix}@123` : 'a random password (email name is too short)'
 })
 const copiedPassword = ref(false)
@@ -491,7 +497,7 @@ const submit = async () => {
     email: form.email.trim(), department: form.department, designation: form.designation.trim(), branch: form.branch,
     grade: form.grade, employmentType: form.employmentType, status: form.status, joiningDate: form.joiningDate,
     probationEndDate: form.status === 'Probation' ? form.probationEndDate : '', salary: Number(form.salary),
-    shift: form.shift,
+    shift: form.shift, approvalWorkflow: form.approvalWorkflow,
     bankDetails: { bankName: form.bankName, accountName: form.accountName, accountNumber: form.accountNumber,
                    routingCode: form.routingCode, accountType: form.accountType },
     panNumber: form.panNumber.toUpperCase(), uanNumber: form.uanNumber,
@@ -548,7 +554,7 @@ const saveChanges = async () => {
     email: form.email.trim(), department: form.department, designation: form.designation.trim(), branch: form.branch,
     grade: form.grade, employmentType: form.employmentType, status: form.status, joiningDate: form.joiningDate,
     probationEndDate: form.status === 'Probation' ? form.probationEndDate : '',
-    shift: form.shift, uanNumber: form.uanNumber,
+    shift: form.shift, approvalWorkflow: form.approvalWorkflow, uanNumber: form.uanNumber,
     reportingManagerId: form.reportingManagerId, teamLeadId: form.teamLeadId,
   }
   if (String(form.salary).trim()) updates.salary = Number(form.salary)
@@ -734,7 +740,7 @@ const displayValue = (field: Field) => {
               <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">Create a login for this employee</span>
             </label>
             <p class="text-xs text-slate-500">
-              Login email: <strong>{{ form.email || 'their office email' }}</strong>. First password:
+              Login email: <strong>{{ loginEmail || 'their work or personal email' }}</strong><span v-if="!form.email.trim() && loginEmail"> (personal — no work email yet)</span>. First password:
               <strong class="font-mono">{{ initialPasswordPreview }}</strong> — the first 4 characters of the email + <span class="font-mono">@123</span>.
               It's emailed to them and must be changed at first sign-in; it expires in 7 days.
             </p>
@@ -758,7 +764,7 @@ const displayValue = (field: Field) => {
               <p v-if="hasLogin" class="text-xs text-slate-500">Signs in as <strong>{{ props.employee?.email }}</strong>. Roles come from HR Administration → Roles &amp; Permissions.</p>
               <label v-else class="flex items-center gap-3 cursor-pointer">
                 <input v-model="form.createLogin" type="checkbox" class="rounded border-slate-300 text-[#1989d9] focus:ring-[#1989d9]" />
-                <span class="text-sm text-slate-700 dark:text-slate-200">Create a login for this employee (password emailed to {{ form.email || 'their office email' }})</span>
+                <span class="text-sm text-slate-700 dark:text-slate-200">Create a login for this employee (password emailed to {{ loginEmail || 'their work or personal email' }})</span>
               </label>
               <div v-if="hasLogin || form.createLogin" class="max-w-xs flex flex-col gap-1.5">
                 <label for="editLoginRole" class="text-sm font-medium text-slate-700 dark:text-slate-200">Access role</label>
@@ -828,7 +834,7 @@ const displayValue = (field: Field) => {
             </div>
             <p class="text-sm text-slate-600 dark:text-slate-300">{{ documents.length }} document(s) to upload.</p>
             <p class="text-sm text-slate-600 dark:text-slate-300">
-              {{ form.createLogin ? `Login (${loginRoleLabel}) — credentials emailed to ${form.email}` : 'No login will be created now.' }}
+              {{ form.createLogin ? `Login (${loginRoleLabel}) — credentials emailed to ${loginEmail}` : 'No login will be created now.' }}
             </p>
           </section>
           <p v-if="submitError" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-sm text-rose-700 dark:text-rose-300" role="alert">{{ submitError }}</p>
