@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, CheckCircle2 } from '@lucide/vue'
 import AuthCard from '@/components/auth/AuthCard.vue'
 import PasswordRules from '@/components/auth/PasswordRules.vue'
+import PasswordField from '@/components/auth/PasswordField.vue'
 import { apiRequest, type ApiError } from '@/services/apiClient'
 
 const route = useRoute()
@@ -55,11 +56,11 @@ const inputClass =
     <form v-else class="space-y-4" @submit.prevent="submit">
       <div class="flex flex-col gap-1.5">
         <label for="password" class="text-sm font-medium text-slate-700 dark:text-slate-200">New password</label>
-        <input id="password" v-model="password" type="password" autocomplete="new-password" :class="inputClass" />
+        <PasswordField id="password" v-model="password" autocomplete="new-password" :input-class="inputClass" />
       </div>
       <div class="flex flex-col gap-1.5">
         <label for="confirmation" class="text-sm font-medium text-slate-700 dark:text-slate-200">Confirm new password</label>
-        <input id="confirmation" v-model="confirmation" type="password" autocomplete="new-password" :class="inputClass" />
+        <PasswordField id="confirmation" v-model="confirmation" autocomplete="new-password" :input-class="inputClass" />
       </div>
       <PasswordRules ref="rules" :password="password" :confirmation="confirmation" />
       <button

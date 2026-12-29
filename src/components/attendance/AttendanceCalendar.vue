@@ -18,6 +18,7 @@ import {
   PartyPopper,
   Plane,
   Sparkles,
+  Star,
   Timer,
   TrendingUp,
   X,
@@ -273,7 +274,7 @@ const selectedLabel = computed(() =>
 )
 const dayNumber = (iso: string) => Number(iso.slice(8, 10))
 const tooltip = (d: Day) =>
-  [STATUS_LABELS[d.status], d.leaveType, d.checkIn && `In ${d.checkIn}`, d.checkOut && `Out ${d.checkOut}`].filter(Boolean).join(' · ')
+  [STATUS_LABELS[d.status], d.holidayName && (d.optionalHoliday ? `Optional holiday: ${d.holidayName}` : d.holidayName), d.leaveType, d.checkIn && `In ${d.checkIn}`, d.checkOut && `Out ${d.checkOut}`].filter(Boolean).join(' · ')
 
 // ---- Quick actions (own calendar)
 const applyLeave = () => router.push('/leaves')
@@ -383,7 +384,12 @@ const regularizeSelected = () => {
                         ? 'bg-[#1989d9] text-white shadow-sm shadow-[#1989d9]/40'
                         : cell.status === 'upcoming' || cell.status === 'weekly_off' ? 'text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'"
                     >{{ dayNumber(cell.date) }}</span>
-                    <span class="hidden sm:block text-[9px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+                    <span
+                      v-if="cell.optionalHoliday" data-optional-holiday
+                      class="inline-flex items-center justify-center w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-amber-400 text-white shrink-0"
+                      :title="`Optional holiday: ${cell.holidayName}`"
+                    ><Star class="w-2.5 h-2.5 sm:w-3 sm:h-3" stroke-width="3" /></span>
+                    <span v-else class="hidden sm:block text-[9px] font-semibold uppercase tracking-wide text-slate-400 truncate">
                       {{ cell.status === 'weekly_off' ? 'Off' : '' }}
                     </span>
                   </div>
@@ -405,7 +411,8 @@ const regularizeSelected = () => {
                     <template v-else-if="cell.leaveType">{{ cell.leaveType }}</template>
                     <template v-else-if="cell.status === 'wfh'">Work from home</template>
                     <template v-else-if="cell.status === 'on_duty'">On duty</template>
-                    <template v-else-if="cell.status === 'holiday'">Holiday</template>
+                    <template v-else-if="cell.status === 'holiday'">{{ cell.holidayName || 'Holiday' }}</template>
+                    <template v-else-if="cell.optionalHoliday"><span class="text-amber-600 dark:text-amber-400">Optional · {{ cell.holidayName }}</span></template>
                     <template v-else-if="cell.status === 'not_marked'">Not marked yet</template>
                   </span>
 
@@ -450,6 +457,12 @@ const regularizeSelected = () => {
             <span v-if="selectedDay.location" class="inline-block mt-2 ml-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {{ selectedDay.location }}
             </span>
+            <p v-if="selectedDay.optionalHoliday" class="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" data-optional-holiday-note>
+              <Star class="w-3.5 h-3.5 shrink-0" /> Optional holiday: {{ selectedDay.holidayName }} — a working day unless you take it as leave.
+            </p>
+            <p v-else-if="selectedDay.status === 'holiday' && selectedDay.holidayName" class="mt-2 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300">
+              {{ selectedDay.holidayName }}
+            </p>
             <p v-if="selectedDay.wfhPending" class="mt-2 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
               Work from home applied for this day — waiting for approval
             </p>
@@ -562,6 +575,9 @@ const regularizeSelected = () => {
                   <template v-else>{{ LOOK[l.status].text }}</template>
                 </span>
                 {{ l.label }}
+              </li>
+              <li class="flex items-center gap-2.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-400 text-white shrink-0"><Star class="w-3 h-3" stroke-width="3" /></span> Optional holiday
               </li>
               <li class="flex items-center gap-2.5 text-xs font-medium text-slate-600 dark:text-slate-300">
                 <span class="w-5 flex justify-center"><span class="w-2 h-2 rounded-full bg-amber-400"></span></span> Regularization pending
