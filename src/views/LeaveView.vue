@@ -80,6 +80,8 @@ type LeaveTab = 'requests' | 'policies' | 'holidays' | 'encashment'
 const activeTab = ref<LeaveTab>('requests')
 const activeFilter = ref<'All' | 'Pending' | 'Approved' | 'Rejected'>('All')
 const isModalOpen = ref(false)
+// Errors from submitting the leave form, shown inside the popup (not behind it).
+const leaveFormError = ref('')
 const notification = ref('')
 
 const showNotification = (msg: string) => {
@@ -142,14 +144,16 @@ const openRequestLeaveModal = () => {
   })
   leaveDocument.value = null
   leaveDocumentError.value = ''
+  leaveFormError.value = ''
   isModalOpen.value = true
 }
 
 const onSubmit = handleSubmit(async (values) => {
+  leaveFormError.value = ''
   const empId = values.employeeId || currentUserId.value
   const emp = (employees.value || []).find((e) => e.id === empId)
   if (!emp) {
-    showNotification(empId ? 'Select a valid employee' : NO_PROFILE_MESSAGE)
+    leaveFormError.value = empId ? 'Select a valid employee' : NO_PROFILE_MESSAGE
     return
   }
   const start = new Date(values.startDate)
@@ -169,7 +173,7 @@ const onSubmit = handleSubmit(async (values) => {
     document: leaveDocument.value,
   })
   if (error) {
-    showNotification(error?.data || 'The leave request could not be submitted')
+    leaveFormError.value = error?.data || 'The leave request could not be submitted'
     return
   }
 
@@ -901,6 +905,8 @@ const handleDeleteHoliday = (h: Holiday) => {
             <input id="leaveDocument" type="file" accept="application/pdf,image/jpeg,image/png" class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold" @change="onLeaveDocument" />
             <p v-if="leaveDocumentError" class="mt-1 text-[11px] font-semibold text-rose-600">{{ leaveDocumentError }}</p>
           </div>
+
+          <p v-if="leaveFormError" role="alert" data-leave-form-error class="px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/60">{{ leaveFormError }}</p>
 
           <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
