@@ -867,6 +867,8 @@ export interface LibraryDocument extends EmployeeDocument {
 export interface DocumentHistory {
   versions: (EmployeeDocument & { uploadedBy?: string; current: boolean })[]
   events: { id: string; event: string; by: string; version?: number; at: string; remarks?: string }[]
+  // HR and managers only; employees don't get the access log.
+  showAccessLog?: boolean
 }
 
 export interface LetterTemplate {

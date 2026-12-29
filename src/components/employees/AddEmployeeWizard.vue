@@ -9,7 +9,7 @@ import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiMutation, useApiQuery, useAppDispatch, useAppSelector } from '@/redux/vueAdapter'
 import { usePermissions } from '@/composables/usePermissions'
 import { apiRequest, type ApiError } from '@/services/apiClient'
-import type { Branch, Department, Employee, Grade, Shift, ApprovalWorkflow, RolePermission } from '@/types/hrms'
+import type { Branch, Department, Employee, Grade, Shift, RolePermission } from '@/types/hrms'
 import { shiftLabel } from '@/components/attendance/time'
 
 // Without +employee+ this onboards a new employee; with it, the same steps edit
@@ -27,7 +27,6 @@ const { data: branches } = useApiQuery<Branch[]>(hrmsApi.endpoints.getBranches)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
 const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmployees)
 const { data: shifts } = useApiQuery<Shift[]>(hrmsApi.endpoints.getShifts)
-const { data: workflows } = useApiQuery<ApprovalWorkflow[]>(hrmsApi.endpoints.getWorkflows)
 const { data: roles } = useApiQuery<RolePermission[]>(hrmsApi.endpoints.getRoles)
 const [addEmployee, { isLoading: isCreating }] = useApiMutation(hrmsApi.endpoints.addEmployee)
 const [updateEmployee, { isLoading: isUpdating }] = useApiMutation(hrmsApi.endpoints.updateEmployee)
@@ -51,7 +50,7 @@ const form = reactive({
   emergencyName: '', emergencyRelation: '', emergencyPhone: '',
   // employment
   email: '', department: '', designation: '', branch: '', grade: '', employmentType: 'Full-time', status: 'Active',
-  joiningDate: today, probationEndDate: '', noticePeriodDays: '' as string | number, salary: '' as string | number, shift: '', approvalWorkflow: '',
+  joiningDate: today, probationEndDate: '', noticePeriodDays: '' as string | number, salary: '' as string | number, shift: '',
   // bank & statutory
   bankName: '', accountName: '', accountNumber: '', routingCode: '', accountType: 'Savings', panNumber: '', uanNumber: '',
   // team & access
@@ -79,7 +78,7 @@ if (props.employee) {
     grade: e.grade || '', employmentType: e.employmentType || 'Full-time',
     status: e.status === 'On Leave' ? 'Active' : e.status,
     joiningDate: e.joiningDate || today, probationEndDate: e.probationEndDate || '',
-    salary: e.salary ? String(e.salary) : '', shift: e.shift || '', approvalWorkflow: e.approvalWorkflow || '',
+    salary: e.salary ? String(e.salary) : '', shift: e.shift || '',
     bankName: e.bankDetails?.bankName || '', accountName: e.bankDetails?.accountName || '', accountNumber: '',
     routingCode: e.bankDetails?.routingCode || '', accountType: e.bankDetails?.accountType || 'Savings',
     panNumber: '', uanNumber: e.uanNumber || '',
@@ -126,7 +125,6 @@ const departmentOptions = computed(() => (departments.value || []).map((d) => ({
 const branchOptions = computed(() => (branches.value || []).map((b) => ({ value: b.name, label: b.name })))
 const gradeOptions = computed(() => (grades.value || []).map((g) => ({ value: g.name, label: g.name })))
 const shiftOptions = computed(() => (shifts.value || []).map((s) => ({ value: s.name, label: shiftLabel(s) })))
-const workflowOptions = computed(() => (workflows.value || []).map((w) => ({ value: w.workflowName, label: w.workflowName })))
 const peopleOptions = computed(() =>
   (employees.value || [])
     .filter((e) => e.isCurrent !== false)
@@ -297,7 +295,6 @@ const sections: { title: string; fields: Field[] }[][] = [
           validate: (v) => (!Number.isFinite(Number(v)) || Number(v) < 1000 ? 'Enter the annual salary (at least 1,000)'
             : Number(v) > MAX_SALARY ? `Annual salary cannot exceed ${MAX_SALARY.toLocaleString('en-IN')}` : null) },
         { key: 'shift', label: 'Work Shift', type: 'select', options: () => shiftOptions.value },
-        { key: 'approvalWorkflow', label: 'Approval Workflow', type: 'select', options: () => workflowOptions.value },
       ],
     },
   ],
@@ -494,7 +491,7 @@ const submit = async () => {
     email: form.email.trim(), department: form.department, designation: form.designation.trim(), branch: form.branch,
     grade: form.grade, employmentType: form.employmentType, status: form.status, joiningDate: form.joiningDate,
     probationEndDate: form.status === 'Probation' ? form.probationEndDate : '', salary: Number(form.salary),
-    shift: form.shift, approvalWorkflow: form.approvalWorkflow,
+    shift: form.shift,
     bankDetails: { bankName: form.bankName, accountName: form.accountName, accountNumber: form.accountNumber,
                    routingCode: form.routingCode, accountType: form.accountType },
     panNumber: form.panNumber.toUpperCase(), uanNumber: form.uanNumber,
@@ -551,7 +548,7 @@ const saveChanges = async () => {
     email: form.email.trim(), department: form.department, designation: form.designation.trim(), branch: form.branch,
     grade: form.grade, employmentType: form.employmentType, status: form.status, joiningDate: form.joiningDate,
     probationEndDate: form.status === 'Probation' ? form.probationEndDate : '',
-    shift: form.shift, approvalWorkflow: form.approvalWorkflow, uanNumber: form.uanNumber,
+    shift: form.shift, uanNumber: form.uanNumber,
     reportingManagerId: form.reportingManagerId, teamLeadId: form.teamLeadId,
   }
   if (String(form.salary).trim()) updates.salary = Number(form.salary)

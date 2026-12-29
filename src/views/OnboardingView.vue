@@ -22,11 +22,10 @@ import {
   FileText,
   Trash2,
   Award,
-  GitBranch,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
-import type { OnboardingCandidate, Department, Grade, RolePermission, ApprovalWorkflow, EmployeeDocument, Shift, Employee } from '@/types/hrms'
+import type { OnboardingCandidate, Department, Grade, RolePermission, EmployeeDocument, Shift, Employee } from '@/types/hrms'
 import FormInput from '@/components/forms/FormInput.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 import { useMoney } from '@/composables/useMoney'
@@ -47,7 +46,6 @@ const { data: candidates, isLoading } = useApiQuery<OnboardingCandidate[]>(
 const { data: departments } = useApiQuery<Department[]>(hrmsApi.endpoints.getDepartments)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
 const { data: roles } = useApiQuery<RolePermission[]>(hrmsApi.endpoints.getRoles)
-const { data: workflows } = useApiQuery<ApprovalWorkflow[]>(hrmsApi.endpoints.getWorkflows)
 const { data: shifts } = useApiQuery<Shift[]>(hrmsApi.endpoints.getShifts)
 const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmployees)
 
@@ -69,7 +67,6 @@ const conversionRole = ref('')
 const conversionShift = ref('')
 const conversionManager = ref('')
 const conversionGrade = ref('')
-const conversionWorkflow = ref('')
 const conversionSalary = ref<number | null>(null)
 const uploadedCandidateDocs = ref<Array<{ title: string; category: EmployeeDocument['category']; fileSize?: string }>>([])
 const { formatMoney, currencySymbol } = useMoney()
@@ -140,7 +137,6 @@ const openConversionModal = (cand: OnboardingCandidate) => {
   conversionShift.value = cand.shiftTiming || ''
   conversionManager.value = cand.reportingManager || ''
   conversionGrade.value = cand.salaryGrade || ''
-  conversionWorkflow.value = cand.approvalWorkflow || ''
   conversionSalary.value = cand.salary ?? null
   uploadedCandidateDocs.value = (cand.uploadedDocuments || []).map((d) => ({ title: d.title, category: d.category, fileSize: d.fileSize }))
   isOnboardingConversionModalOpen.value = true
@@ -179,7 +175,6 @@ const handleCompleteOnboarding = async () => {
       shift: conversionShift.value,
       reportingManagerName: conversionManager.value,
       grade: conversionGrade.value,
-      approvalWorkflow: conversionWorkflow.value,
       salary: conversionSalary.value ?? undefined,
       documents: formattedDocs,
     })
@@ -510,23 +505,6 @@ const filteredCandidates = computed(() => {
               <option value="">Not assigned</option>
               <option v-for="g in grades" :key="g.id" :value="g.name">
                 {{ g.name }} (Level {{ g.level }} • {{ formatMoney(g.minSalary) }} – {{ formatMoney(g.maxSalary) }})
-              </option>
-            </select>
-          </div>
-
-          <!-- 6. Approval Workflow -->
-          <div>
-            <label class="block font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5">
-              <GitBranch class="w-4 h-4 text-[#1989d9]" />
-              <span>Approval Workflow Hierarchy</span>
-            </label>
-            <select
-              v-model="conversionWorkflow"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-hidden"
-            >
-              <option value="">Company default</option>
-              <option v-for="wf in workflows" :key="wf.id" :value="wf.workflowName">
-                {{ wf.workflowName }} ({{ wf.module }} • {{ wf.levels.length }} Levels)
               </option>
             </select>
           </div>

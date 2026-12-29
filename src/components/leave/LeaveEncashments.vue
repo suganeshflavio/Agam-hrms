@@ -75,11 +75,27 @@ const act = async (e: LeaveEncashment, status: 'Approved' | 'Rejected') => {
     },
   })
 }
-const withdraw = async (e: LeaveEncashment) => {
-  busyId.value = e.id
-  const { error: err } = await cancel(e.id)
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not cancel' : 'Request cancelled'
+const withdraw = (e: LeaveEncashment) => {
+  ask({
+    title: 'Cancel this encashment request?',
+    message: `Are you sure you want to cancel encashing ${e.days} day(s) of ${e.leaveType}? This can't be undone.`,
+    confirmLabel: 'Yes, cancel it',
+    cancelLabel: 'Keep it',
+    loadingLabel: 'Cancelling…',
+    tone: 'danger',
+    fallbackError: 'Could not cancel',
+    onConfirm: async () => {
+      busyId.value = e.id
+      message.value = ''
+      try {
+        const res = await cancel(e.id)
+        if (!res.error) message.value = 'Request cancelled'
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 const STATUS: Record<LeaveEncashment['status'], string> = {
   Pending: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400',

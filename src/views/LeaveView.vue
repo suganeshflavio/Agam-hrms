@@ -226,6 +226,7 @@ const approvedCount = computed(() => scopedLeaves.value.filter((l) => l.status =
 // ==========================================
 const isPolicyModalOpen = ref(false)
 const isEditingPolicy = ref(false)
+const policyErrors = ref<{ name?: string; form?: string }>({})
 const editingPolicyId = ref<string | null>(null)
 const policyForm = ref({
   name: '',
@@ -303,6 +304,7 @@ const openAddPolicyModal = () => {
     maxEncashDays: '',
     approvalFlow: 'Manager, then HR',
   }
+  policyErrors.value = {}
   isPolicyModalOpen.value = true
 }
 
@@ -324,18 +326,18 @@ const openEditPolicyModal = (p: LeaveTypePolicy) => {
     maxEncashDays: p.maxEncashDays ?? '',
     approvalFlow: p.approvalFlow || 'Manager, then HR',
   }
+  policyErrors.value = {}
   isPolicyModalOpen.value = true
 }
 
 const handleSavePolicy = async () => {
   if (!(isEditingPolicy.value ? canEditLeaveSetup.value : canCreateLeaveSetup.value)) return
-  if (!policyForm.value.name.trim()) {
-    showNotification('Policy name is required')
-    return
-  }
+  policyErrors.value = policyForm.value.name.trim() ? {} : { name: 'Enter the policy name' }
+  if (policyErrors.value.name) return
 
+  let res: { error?: unknown }
   if (isEditingPolicy.value && editingPolicyId.value) {
-    await updateLeavePolicy({
+    res = await updateLeavePolicy({
       id: editingPolicyId.value,
       updates: {
         name: policyForm.value.name.trim(),
@@ -349,9 +351,8 @@ const handleSavePolicy = async () => {
         ...policyRulesPayload(),
       },
     })
-    showNotification(`Leave policy "${policyForm.value.name}" updated successfully!`)
   } else {
-    await addLeavePolicy({
+    res = await addLeavePolicy({
       name: policyForm.value.name.trim(),
       totalAllowedPerYear: Number(policyForm.value.totalAllowedPerYear),
       maxCarryForwardDays: Number(policyForm.value.maxCarryForwardDays),
@@ -362,8 +363,12 @@ const handleSavePolicy = async () => {
       gradeQuotas: gradeQuotaPayload(),
       ...policyRulesPayload(),
     })
-    showNotification(`Leave policy "${policyForm.value.name}" added successfully!`)
   }
+  if (res.error) {
+    policyErrors.value = { form: (res.error as ApiError).data || 'The policy could not be saved' }
+    return
+  }
+  showNotification(`Leave policy "${policyForm.value.name}" ${isEditingPolicy.value ? 'updated' : 'added'}`)
   isPolicyModalOpen.value = false
 }
 
@@ -388,6 +393,8 @@ const handleDeletePolicy = (p: LeaveTypePolicy) => {
 // Holiday Modal & Form (Admin Only)
 // ==========================================
 const isHolidayModalOpen = ref(false)
+// Shown inside the form, in red, next to the field (not as the page banner).
+const holidayErrors = ref<{ name?: string; date?: string; form?: string }>({})
 const isEditingHoliday = ref(false)
 const editingHolidayId = ref<string | null>(null)
 const holidayForm = ref({
@@ -405,6 +412,7 @@ const openAddHolidayModal = () => {
     date: new Date().toISOString().split('T')[0] ?? '',
     type: 'National',
   }
+  holidayErrors.value = {}
   isHolidayModalOpen.value = true
 }
 
@@ -417,19 +425,22 @@ const openEditHolidayModal = (h: Holiday) => {
     date: h.date,
     type: (h.type as any) || 'National',
   }
+  holidayErrors.value = {}
   isHolidayModalOpen.value = true
 }
 
 const handleSaveHoliday = async () => {
   if (!(isEditingHoliday.value ? canEditLeaveSetup.value : canCreateLeaveSetup.value)) return
-  if (!holidayForm.value.name.trim() || !holidayForm.value.date) {
-    showNotification('Holiday name and date are required')
-    return
+  holidayErrors.value = {
+    name: holidayForm.value.name.trim() ? undefined : 'Enter the holiday name',
+    date: holidayForm.value.date ? undefined : 'Pick the holiday date',
   }
+  if (holidayErrors.value.name || holidayErrors.value.date) return
   const dayOfWeek = new Date(holidayForm.value.date).toLocaleDateString('en-US', { weekday: 'long' })
 
+  let res: { error?: unknown }
   if (isEditingHoliday.value && editingHolidayId.value) {
-    await updateHoliday({
+    res = await updateHoliday({
       id: editingHolidayId.value,
       updates: {
         name: holidayForm.value.name.trim(),
@@ -438,16 +449,19 @@ const handleSaveHoliday = async () => {
         dayOfWeek,
       },
     })
-    showNotification(`Holiday "${holidayForm.value.name}" updated successfully!`)
   } else {
-    await addHoliday({
+    res = await addHoliday({
       name: holidayForm.value.name.trim(),
       date: holidayForm.value.date,
       type: holidayForm.value.type,
       dayOfWeek,
     })
-    showNotification(`Holiday "${holidayForm.value.name}" added to calendar!`)
   }
+  if (res.error) {
+    holidayErrors.value = { form: (res.error as ApiError).data || 'The holiday could not be saved' }
+    return
+  }
+  showNotification(`Holiday "${holidayForm.value.name}" ${isEditingHoliday.value ? 'updated' : 'added to calendar'}`)
   isHolidayModalOpen.value = false
 }
 
@@ -941,7 +955,10 @@ const handleDeleteHoliday = (h: Holiday) => {
               type="text"
               placeholder="e.g. Parental, Bereavement, Sabbatical"
               class="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-hidden focus:border-[#1989d9] text-slate-800 dark:text-slate-200"
+              :class="policyErrors.name && '!border-rose-400 dark:!border-rose-500 !bg-rose-50/60 dark:!bg-rose-950/20'"
+              :aria-invalid="!!policyErrors.name"
             />
+            <p v-if="policyErrors.name" class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400" role="alert">{{ policyErrors.name }}</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1065,6 +1082,7 @@ const handleDeleteHoliday = (h: Holiday) => {
             ></textarea>
           </div>
 
+          <p v-if="policyErrors.form" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-xs font-medium text-rose-700 dark:text-rose-300" role="alert">{{ policyErrors.form }}</p>
           <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
@@ -1119,7 +1137,10 @@ const handleDeleteHoliday = (h: Holiday) => {
               type="text"
               placeholder="e.g. Diwali, Independence Day, Thanksgiving"
               class="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-hidden focus:border-[#1989d9] text-slate-800 dark:text-slate-200"
+              :class="holidayErrors.name && '!border-rose-400 dark:!border-rose-500 !bg-rose-50/60 dark:!bg-rose-950/20'"
+              :aria-invalid="!!holidayErrors.name"
             />
+            <p v-if="holidayErrors.name" class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400" role="alert">{{ holidayErrors.name }}</p>
           </div>
 
           <div>
@@ -1130,7 +1151,10 @@ const handleDeleteHoliday = (h: Holiday) => {
               v-model="holidayForm.date"
               type="date"
               class="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-hidden focus:border-[#1989d9] text-slate-800 dark:text-slate-200"
+              :class="holidayErrors.date && '!border-rose-400 dark:!border-rose-500 !bg-rose-50/60 dark:!bg-rose-950/20'"
+              :aria-invalid="!!holidayErrors.date"
             />
+            <p v-if="holidayErrors.date" class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400" role="alert">{{ holidayErrors.date }}</p>
           </div>
 
           <div>
@@ -1147,6 +1171,7 @@ const handleDeleteHoliday = (h: Holiday) => {
             </select>
           </div>
 
+          <p v-if="holidayErrors.form" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-xs font-medium text-rose-700 dark:text-rose-300" role="alert">{{ holidayErrors.form }}</p>
           <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
