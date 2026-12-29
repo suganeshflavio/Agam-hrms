@@ -125,11 +125,28 @@ const act = (r: RemoteWorkRequest, status: 'Approved' | 'Rejected') => {
     },
   })
 }
-const withdraw = async (r: RemoteWorkRequest) => {
-  busyId.value = r.id
-  const { error: err } = await cancel(r.id)
-  busyId.value = ''
-  message.value = err ? (err as ApiError).data || 'Could not cancel the application' : 'Application cancelled'
+// Cancelling is confirmed first; the application can't be restored afterwards.
+const withdraw = (r: RemoteWorkRequest) => {
+  ask({
+    title: 'Cancel this application?',
+    message: `Are you sure you want to cancel your ${r.kind === 'On Duty' ? 'on-duty' : 'work-from-home'} application for ${range(r)}? This can't be undone.`,
+    confirmLabel: 'Yes, cancel it',
+    cancelLabel: 'Keep it',
+    loadingLabel: 'Cancelling…',
+    tone: 'danger',
+    fallbackError: 'Could not cancel the application',
+    onConfirm: async () => {
+      busyId.value = r.id
+      message.value = ''
+      try {
+        const res = await cancel(r.id)
+        if (!res.error) message.value = 'Application cancelled'
+        return res
+      } finally {
+        busyId.value = ''
+      }
+    },
+  })
 }
 
 const range = (r: RemoteWorkRequest) => (r.fromDate === r.toDate ? formatDay(r.fromDate) : `${formatDay(r.fromDate)} – ${formatDay(r.toDate)}`)

@@ -73,7 +73,7 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'nu
             </li>
           </ul>
         </div>
-        <div>
+        <div v-if="history.showAccessLog">
           <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-2">Access log</p>
           <ul class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
             <li v-for="e in history.events" :key="e.id" class="py-2 flex justify-between gap-2">
