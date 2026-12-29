@@ -22,6 +22,7 @@ export interface UserPermission {
     | 'onboarding'
     | 'recruitment'
     | 'projects'
+    | 'claims'
     | 'attendance'
     | 'leaves'
     | 'payroll'
@@ -42,6 +43,8 @@ export interface AuthUser {
   role: SystemRoleType
   /** Whose records the user can reach: all (Super Admin/HR), team (managers), own, none. */
   dataScope?: 'all' | 'team' | 'own' | 'none'
+  /** The optional Union & Claims module is on for the company. */
+  claimsEnabled?: boolean
   department: string
   designation: string
   avatar?: string

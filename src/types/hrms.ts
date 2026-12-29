@@ -12,6 +12,8 @@ export interface CompanyInfo {
   headquarters: string
   currency: string
   fiscalYearStart: string
+  /** Optional Union & Claims module. */
+  claimsEnabled?: boolean
 }
 
 export interface Branch {
@@ -71,7 +73,7 @@ export interface RolePermission {
 export interface ApprovalWorkflow {
   id: string
   workflowName: string
-  module: 'Leave' | 'WFH' | 'Expense' | 'Promotion' | 'Resignation' | 'Requisition'
+  module: 'Leave' | 'WFH' | 'Claim' | 'Expense' | 'Promotion' | 'Resignation' | 'Requisition'
   levels: {
     level: number
     approverRole: string
@@ -929,4 +931,103 @@ export interface Celebration {
   isMe?: boolean
   /** Work anniversaries: years completed. */
   years?: number
+}
+
+// ---- Union & Claims (optional module)
+export interface UnionBenefit {
+  id?: string
+  benefitType: string
+  amount: number
+  hrConfirmationRequired: boolean
+  condition?: string
+}
+
+export interface UnionRule {
+  id?: string
+  ruleType: string
+  paymentType: 'hourly' | 'flat'
+  rateType: 'ot' | 'dt' | 'np' | 'day_off'
+  rateLabel?: string
+  priority: number
+  flatAmount?: number | null
+  minimumHours?: number | null
+  benefits: UnionBenefit[]
+}
+
+export interface TradeUnion {
+  id: string
+  name: string
+  code: string
+  description: string
+  active: boolean
+  members: number
+  rules: UnionRule[]
+}
+
+export interface ClaimProfile {
+  employeeId: string
+  unionId?: string
+  union?: string
+  otRate?: number
+  dtRate?: number
+  npRate?: number
+  dayOffRate?: number
+}
+
+export interface ClaimOptions {
+  profile: ClaimProfile
+  rules: UnionRule[]
+}
+
+export interface ClaimPreview {
+  union: string
+  ruleType: string
+  paymentType: string
+  rateType: string
+  hours: number
+  rate: number
+  baseAmount: number
+  benefits: UnionBenefit[]
+  benefitsAmount: number
+  amount: number
+}
+
+export interface Claim {
+  id: string
+  employeeId: string
+  employeeName: string
+  department: string
+  claimDate: string
+  startTime?: string
+  endTime?: string
+  hours: number
+  union?: string
+  ruleType: string
+  paymentType: string
+  rateType: string
+  rateLabel: string
+  rate: number
+  baseAmount: number
+  benefitsAmount: number
+  amount: number
+  benefits: UnionBenefit[]
+  reason: string
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
+  submittedOn: string
+  paid?: boolean
+  payrollPeriod?: string
+  canAct?: boolean
+  canCancel?: boolean
+  rejectionReason?: string
+  waitingFor?: string
+}
+
+export interface ClaimInput {
+  ruleId: string
+  claimDate: string
+  startTime?: string
+  endTime?: string
+  hours?: number | string
+  benefitIds?: string[]
+  reason?: string
 }

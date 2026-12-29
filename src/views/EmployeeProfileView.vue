@@ -47,6 +47,7 @@ import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FormInput from '@/components/forms/FormInput.vue'
+import ClaimProfileCard from '@/components/claims/ClaimProfileCard.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 
 const route = useRoute()
@@ -123,6 +124,8 @@ const canEditEmployee = computed(() => can('employees', 'edit'))
 // Edit details: the onboarding wizard, pre-filled with this employee.
 const isEditOpen = ref(false)
 // HR uploads for anyone; employees upload their own compliance documents (HR then verifies).
+// Union & Claims (optional module): own rates, or claims staff.
+const showClaimProfile = computed(() => !!user.value?.claimsEnabled && (isSelf.value || can('claims') || can('claims', 'edit')))
 const canUploadDocuments = computed(() => can('employees', 'create') || can('employees', 'edit') || isSelf.value)
 const canVerifyDocuments = computed(() => can('employees', 'approve'))
 const isAccountBusy = ref(false)
@@ -849,6 +852,7 @@ const probationLabel = computed(() => {
 
       <!-- Tab Content 4: Compensation & Bank Details -->
       <div v-if="activeTab === 'compensation'" class="space-y-6">
+        <ClaimProfileCard v-if="showClaimProfile && employee" :employee-id="employee.id" />
         <!-- Salary Breakdown Card -->
         <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 md:p-8 space-y-6">
           <div class="flex items-center justify-between">

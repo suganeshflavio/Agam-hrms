@@ -132,6 +132,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/claims',
+      name: 'claims',
+      component: () => import('@/views/ClaimsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/payroll',
       name: 'payroll',
       component: PayrollView,

@@ -22,6 +22,7 @@ import {
   BarChart3,
   Megaphone,
   IdCard,
+  HandCoins,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
@@ -74,6 +75,11 @@ const navSections = computed(() => {
         { name: 'Attendance & Shifts', path: '/attendance', icon: Clock, permission: 'attendance', selfService: true },
         { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
         { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
+        // Optional Union & Claims module: claimants, their approvers and claims staff.
+        ...(authUser.value?.claimsEnabled &&
+        ((hasEmployeeProfile && can('self_service')) || can('claims') || authUser.value?.managesTeam)
+          ? [{ name: 'Union Claims', path: '/claims', icon: HandCoins, everyone: true }]
+          : []),
         { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck, selfService: true },
         // Everyone opens their own 360° profile; HR also reaches others' from Onboarding.
         { name: 'My Profile', path: `/employees/${authUser.value?.employeeId}`, icon: IdCard, profileOnly: true },

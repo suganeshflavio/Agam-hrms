@@ -43,6 +43,12 @@ import type {
   Announcement,
   CompanyPolicy,
   Celebration,
+  TradeUnion,
+  ClaimProfile,
+  ClaimOptions,
+  ClaimPreview,
+  Claim,
+  ClaimInput,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -74,6 +80,8 @@ export const API_TAGS = [
     'LetterTemplates',
     'Announcements',
     'Policies',
+  'Unions',
+  'Claims',
 ] as const
 export type ApiTag = (typeof API_TAGS)[number]
 
@@ -872,6 +880,74 @@ export const hrmsApi = createApi({
         return runQuery(() => apiRequest(`/app/leave_encashments/${id}/cancel`, { method: 'POST' }))
       },
       invalidatesTags: ['Leaves'],
+    }),
+    // ---- Union & Claims (optional module)
+    getUnions: builder.query<TradeUnion[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/unions'))
+      },
+      providesTags: ['Unions'],
+    }),
+    saveUnion: builder.mutation<TradeUnion, { id?: string } & Partial<Omit<TradeUnion, 'id' | 'members'>>>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() =>
+          id ? apiRequest(`/app/unions/${id}`, { method: 'PATCH', body }) : apiRequest('/app/unions', { method: 'POST', body }),
+        )
+      },
+      invalidatesTags: ['Unions'],
+    }),
+    deleteUnion: builder.mutation<boolean, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/unions/${id}`, { method: 'DELETE' }))
+      },
+      invalidatesTags: ['Unions'],
+    }),
+    getClaimProfile: builder.query<ClaimProfile, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/employees/${id}/claim_profile`))
+      },
+      providesTags: ['Unions'],
+    }),
+    updateClaimProfile: builder.mutation<ClaimProfile, { id: string } & Partial<Record<'unionId' | 'otRate' | 'dtRate' | 'npRate' | 'dayOffRate', string | number | null>>>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/employees/${id}/claim_profile`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Unions', 'Claims'],
+    }),
+    getClaims: builder.query<Claim[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/claims'))
+      },
+      providesTags: ['Claims'],
+    }),
+    getClaimOptions: builder.query<ClaimOptions, void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/claims/options'))
+      },
+      providesTags: ['Claims', 'Unions'],
+    }),
+    previewClaim: builder.mutation<ClaimPreview, ClaimInput>({
+      async queryFn(body) {
+        return runQuery(() => apiRequest('/app/claims/preview', { method: 'POST', body }))
+      },
+    }),
+    createClaim: builder.mutation<Claim, ClaimInput>({
+      async queryFn(body) {
+        return runQuery(() => apiRequest('/app/claims', { method: 'POST', body }))
+      },
+      invalidatesTags: ['Claims', 'Notifications'],
+    }),
+    decideClaim: builder.mutation<Claim, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/claims/${id}`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['Claims', 'Notifications'],
+    }),
+    cancelClaim: builder.mutation<Claim, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/claims/${id}/cancel`, { method: 'POST' }))
+      },
+      invalidatesTags: ['Claims'],
     }),
     updateLeaveStatus: builder.mutation<LeaveRequest, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
       async queryFn({ id, ...body }) {

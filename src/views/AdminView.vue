@@ -99,14 +99,17 @@ const saveCompany = async () => {
   const { error } = await updateCompany({
     name: f.name?.trim(), legalName: f.legalName, taxId: f.taxId, registrationNumber: f.registrationNumber,
     industry: f.industry, headquarters: f.headquarters, currency: f.currency, fiscalYearStart: f.fiscalYearStart, website: f.website,
+    claimsEnabled: !!f.claimsEnabled,
   })
   if (error) return (companyError.value = (error as ApiError).data || 'Could not save the company profile')
   isEditingCompany.value = false
+  // The sidebar's Claims item follows the module switch.
+  void refreshSession()
   showRoleFeedback('Company profile updated')
 }
 
 // ---- Approval workflows (create / rename / activate / delete)
-const workflowModules = ['Leave', 'WFH', 'Expense', 'Promotion', 'Resignation', 'Requisition'] as const
+const workflowModules = ['Leave', 'WFH', 'Claim', 'Expense', 'Promotion', 'Resignation', 'Requisition'] as const
 const isWorkflowModalOpen = ref(false)
 const wfForm = ref({ id: '', name: '', module: 'Leave' as ApprovalWorkflow['module'], status: 'Active' as ApprovalWorkflow['status'], firstApprover: 'Reporting Manager' })
 const wfError = ref('')
@@ -590,6 +593,16 @@ const handleCreateRole = async () => {
                 class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden"
               />
               <p v-else class="font-semibold text-[#1989d9] mt-0.5">{{ company?.website || '—' }}</p>
+            </div>
+            <div class="sm:col-span-2" data-claims-module>
+              <span class="text-slate-400">Union &amp; Claims module</span>
+              <label v-if="isEditingCompany" class="mt-1 flex items-start gap-2 cursor-pointer">
+                <input v-model="companyForm.claimsEnabled" type="checkbox" class="mt-0.5 accent-[#1989d9]" />
+                <span class="text-slate-600 dark:text-slate-300">Turn on unions and overtime / holiday-work claims. Approved claims are paid in the next payroll run.</span>
+              </label>
+              <p v-else class="font-semibold mt-0.5" :class="company?.claimsEnabled ? 'text-emerald-600' : 'text-slate-500'">
+                {{ company?.claimsEnabled ? 'On' : 'Off' }}
+              </p>
             </div>
           </div>
         </div>
