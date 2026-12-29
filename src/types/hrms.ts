@@ -367,7 +367,9 @@ export interface AttendanceRegister {
 export interface AttendanceCalendar {
   month: string
   employeeId: string
-  days: { date: string; status: AttendanceDayStatus; leaveType?: string; checkIn?: string; checkOut?: string; workHours?: number; wfhPending?: boolean; location?: WorkLocation | 'WFH'; holidayName?: string; optionalHoliday?: boolean }[]
+  /** The employee's joining date: earlier days come back with beforeJoining. */
+  joinedOn?: string
+  days: { date: string; status: AttendanceDayStatus; beforeJoining?: boolean; leaveType?: string; checkIn?: string; checkOut?: string; workHours?: number; wfhPending?: boolean; location?: WorkLocation | 'WFH'; holidayName?: string; optionalHoliday?: boolean }[]
   summary: Partial<Record<AttendanceDayStatus, number>>
 }
 
