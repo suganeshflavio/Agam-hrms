@@ -63,6 +63,7 @@ const holidayYears = computed(() => {
 })
 
 const [applyLeave, { isLoading: isApplying }] = useApiMutation(hrmsApi.endpoints.applyLeave)
+const [cancelLeave] = useApiMutation(hrmsApi.endpoints.cancelLeaveRequest)
 const [updateLeaveStatus] = useApiMutation(hrmsApi.endpoints.updateLeaveStatus)
 
 // Leave Policy Mutations (Admin Only)
@@ -78,7 +79,7 @@ const [deleteHoliday] = useApiMutation(hrmsApi.endpoints.deleteHoliday)
 // Tab & Filter State
 type LeaveTab = 'requests' | 'policies' | 'holidays' | 'encashment'
 const activeTab = ref<LeaveTab>('requests')
-const activeFilter = ref<'All' | 'Pending' | 'Approved' | 'Rejected'>('All')
+const activeFilter = ref<'All' | 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'>('All')
 const isModalOpen = ref(false)
 // Errors from submitting the leave form, shown inside the popup (not behind it).
 const leaveFormError = ref('')
@@ -198,6 +199,25 @@ const filteredLeaves = computed(() => {
 })
 
 const { ask, cancel: cancelConfirm, confirm: confirmAction, dialogProps } = useConfirmDialog()
+
+// The employee (or whoever applied for them) withdraws a pending leave.
+const withdrawLeave = (leave: LeaveRequest) => {
+  const dates = leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} to ${leave.endDate}`
+  ask({
+    title: 'Cancel this leave application?',
+    message: `Are you sure you want to cancel the ${leave.leaveType} application for ${dates} (${leave.daysCount} day(s))? This can't be undone.`,
+    confirmLabel: 'Yes, cancel it',
+    cancelLabel: 'Keep it',
+    loadingLabel: 'Cancelling…',
+    tone: 'danger',
+    fallbackError: 'Could not cancel the leave',
+    onConfirm: async () => {
+      const res = await cancelLeave(leave.id)
+      if (!res.error) showNotification('Leave application cancelled')
+      return res
+    },
+  })
+}
 
 const handleStatusChange = (leave: LeaveRequest, status: 'Approved' | 'Rejected') => {
   if (!leave.canAct) {
@@ -581,7 +601,7 @@ const handleDeleteHoliday = (h: Holiday) => {
       <label v-if="activeTab === 'requests'" class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
         Status
         <select v-model="activeFilter" aria-label="Status" class="mt-1 block w-36 normal-case tracking-normal px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-hidden focus:border-[#1989d9]">
-          <option v-for="filter in ['All', 'Pending', 'Approved', 'Rejected'] as const" :key="filter" :value="filter">{{ filter }}</option>
+          <option v-for="filter in ['All', 'Pending', 'Approved', 'Rejected', 'Cancelled'] as const" :key="filter" :value="filter">{{ filter }}</option>
         </select>
       </label>
     </div>
@@ -647,6 +667,8 @@ const handleDeleteHoliday = (h: Holiday) => {
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
                         : leave.status === 'Pending'
                         ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                        : leave.status === 'Cancelled'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                         : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
                     ]"
                   >
@@ -670,8 +692,13 @@ const handleDeleteHoliday = (h: Holiday) => {
                       <XCircle class="w-4 h-4" />
                     </button>
                   </div>
-                  <span v-else-if="leave.status === 'Pending'" class="text-xs text-amber-500 font-medium">Awaiting Approval</span>
-                  <span v-else class="text-xs text-slate-400">Archived</span>
+                  <span v-else-if="leave.status === 'Pending' && !leave.canCancel" class="text-xs text-amber-500 font-medium">Awaiting Approval</span>
+                  <span v-else-if="leave.status !== 'Pending'" class="text-xs text-slate-400">Archived</span>
+                  <button
+                    v-if="leave.canCancel" type="button" data-cancel-leave
+                    class="ml-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/40 cursor-pointer"
+                    @click="withdrawLeave(leave)"
+                  >Cancel</button>
                 </td>
               </tr>
             </tbody>

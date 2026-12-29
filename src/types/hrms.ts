@@ -473,8 +473,10 @@ export interface LeaveRequest {
   endDate: string
   daysCount: number
   reason: string
-  status: 'Pending' | 'Approved' | 'Rejected'
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
   appliedOn: string
+  /** The viewer applied for it (or it is theirs) and it is still pending. */
+  canCancel?: boolean
   /** A supporting document was uploaded (GET /app/leave_requests/:id/document). */
   hasDocument?: boolean
   /** True when the signed-in user can approve/reject the current step. */
