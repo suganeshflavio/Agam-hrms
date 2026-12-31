@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   Building,
@@ -34,7 +34,11 @@ import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
 import PoliciesPanel from '@/components/updates/PoliciesPanel.vue'
 import { refreshSession } from '@/services/sessionSync'
 
-const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments' | 'announcements'>('company')
+type AdminSection = 'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments' | 'announcements'
+// Shown inside Settings: the section comes from the Settings menu, which replaces the header and tabs here.
+const props = defineProps<{ section?: AdminSection }>()
+const activeTab = ref<AdminSection>(props.section || 'company')
+watch(() => props.section, (section) => { if (section) activeTab.value = section })
 
 // Access from Roles & Permissions: HR Administration row
 // (Read = view, Write = add/edit, Delete = remove).
@@ -187,12 +191,12 @@ const saveGrade = async () => {
 }
 const removeGrade = (grade: Grade) => {
   ask({
-    title: 'Delete salary grade?',
-    message: `Delete salary grade "${grade.name}"?`,
+    title: 'Delete grade?',
+    message: `Delete grade "${grade.name}"?`,
     confirmLabel: 'Delete grade',
     loadingLabel: 'Deleting…',
     tone: 'danger',
-    fallbackError: 'Could not delete the salary grade',
+    fallbackError: 'Could not delete the grade',
     onConfirm: async () => {
       const res = await deleteGrade(grade.id)
       if (!res.error) showRoleFeedback(`Salary grade "${grade.name}" deleted`)
@@ -461,7 +465,7 @@ const handleCreateRole = async () => {
 <template>
   <div class="space-y-6 max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div v-if="!section" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
         <p class="text-[11px] font-semibold text-slate-400">
           <RouterLink to="/settings" class="hover:text-[#1989d9]">Settings</RouterLink> › HR Administration
@@ -470,7 +474,7 @@ const handleCreateRole = async () => {
           HR Administration
         </h1>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Company profile, global branches, designations, salary grades, security roles, and approval workflows
+          Company profile, global branches, designations, grades, security roles, and approval workflows
         </p>
       </div>
 
@@ -503,12 +507,12 @@ const handleCreateRole = async () => {
     </div>
 
     <!-- Navigation Tabs -->
-    <div class="scroll-row items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div v-if="!section" class="scroll-row items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
       <button
         v-for="t in [
           { id: 'company', label: 'Company Profile', icon: Building },
           { id: 'branches', label: 'Branches & Locations', icon: MapPin },
-          { id: 'grades', label: 'Salary Grades', icon: Award },
+          { id: 'grades', label: 'Grades', icon: Award },
           { id: 'roles', label: 'Roles & Permissions', icon: ShieldCheck },
           { id: 'workflows', label: 'Approval Workflows', icon: GitBranch },
           { id: 'departments', label: 'Departments', icon: Network },
@@ -657,7 +661,7 @@ const handleCreateRole = async () => {
     <!-- 3. Grades Tab -->
     <div v-if="activeTab === 'grades'" class="space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-bold text-slate-900 dark:text-white">Salary Grades</h2>
+        <h2 class="text-base font-bold text-slate-900 dark:text-white">Grades</h2>
         <button
           v-if="canCreateAdmin"
           @click="openGradeModal()"
@@ -696,7 +700,7 @@ const handleCreateRole = async () => {
               </td>
             </tr>
             <tr v-if="!grades?.length">
-              <td colspan="4" class="py-10 text-center text-slate-400">No salary grades yet. Add your first grade.</td>
+              <td colspan="4" class="py-10 text-center text-slate-400">No grades yet. Add your first grade.</td>
             </tr>
           </tbody>
         </table>
@@ -1112,10 +1116,10 @@ const handleCreateRole = async () => {
       </div>
     </div>
 
-    <!-- Modal: Add / Edit Salary Grade -->
+    <!-- Modal: Add / Edit Grade -->
     <div v-if="isGradeModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ gradeForm.id ? 'Edit Salary Grade' : 'Add Salary Grade' }}</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ gradeForm.id ? 'Edit Grade' : 'Add Grade' }}</h3>
         <div class="space-y-3 text-xs">
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Grade Name</label>

@@ -1016,7 +1016,7 @@ describe('Screens backed by the API', () => {
 
       await router.push('/admin')
       await settle()
-      await wrapper.findAll('button').find((b) => b.text().includes('Salary Grades'))!.trigger('click')
+      await wrapper.findAll('button').find((b) => b.text().includes('Grades'))!.trigger('click')
       await settle()
       await wrapper.find('button[title="Delete grade"]').trigger('click')
       await settle()

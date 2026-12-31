@@ -8,7 +8,6 @@ import ProjectsView from '@/views/ProjectsView.vue'
 import ProjectDetailView from '@/views/ProjectDetailView.vue'
 import GeneralTasksView from '@/views/GeneralTasksView.vue'
 import LoginView from '@/views/LoginView.vue'
-import AdminView from '@/views/AdminView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import OrgChartView from '@/views/OrgChartView.vue'
 import MasterDataView from '@/views/MasterDataView.vue'
@@ -63,9 +62,10 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // HR Administration is a part of Settings (opens on the company profile).
       path: '/admin',
       name: 'admin',
-      component: AdminView,
+      component: SettingsView,
       meta: { requiresAuth: true, permission: 'admin' },
     },
     {
