@@ -39,6 +39,7 @@ import { apiBlob, apiRequest, type ApiError } from '@/services/apiClient'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
 import EmployeeBackground from '@/components/employees/EmployeeBackground.vue'
 import ProfileChangeRequests from '@/components/employees/ProfileChangeRequests.vue'
+import ProfileCompleteness from '@/components/employees/ProfileCompleteness.vue'
 import EmployeeAvatar from '@/components/common/EmployeeAvatar.vue'
 import DocumentHistoryModal from '@/components/documents/DocumentHistoryModal.vue'
 import GenerateLetterModal from '@/components/documents/GenerateLetterModal.vue'
@@ -570,6 +571,9 @@ const probationLabel = computed(() => {
           </button>
         </div>
       </div>
+
+      <!-- How complete the profile is (the employee and HR see it) -->
+      <ProfileCompleteness v-if="isSelf || canEditEmployee" :employee="employee" :is-self="isSelf" @go="(t) => (activeTab = t as ProfileTab)" />
 
       <!-- Tab Content 1: 360° Overview -->
       <div v-if="activeTab === 'overview'" class="grid grid-cols-1 md:grid-cols-3 gap-6">
