@@ -38,6 +38,7 @@ import { useApiQuery, useApiMutation, useAppDispatch } from '@/redux/vueAdapter'
 import { apiBlob, apiRequest, type ApiError } from '@/services/apiClient'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
 import EmployeeBackground from '@/components/employees/EmployeeBackground.vue'
+import ProfileChangeRequests from '@/components/employees/ProfileChangeRequests.vue'
 import EmployeeAvatar from '@/components/common/EmployeeAvatar.vue'
 import DocumentHistoryModal from '@/components/documents/DocumentHistoryModal.vue'
 import GenerateLetterModal from '@/components/documents/GenerateLetterModal.vue'
@@ -677,6 +678,9 @@ const probationLabel = computed(() => {
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Demographics, contact info, and legal resident status</p>
         </div>
 
+        <!-- Your own details: changes go to your reporting manager or HR for approval -->
+        <ProfileChangeRequests v-if="isSelf" mode="own" :employee="employee" @message="(m) => showFeedback(m)" />
+
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">First Name</span>
@@ -701,6 +705,10 @@ const probationLabel = computed(() => {
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">Marital Status</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.maritalStatus || '—' }}</p>
+          </div>
+          <div v-if="employee.anniversaryDate" class="space-y-1">
+            <span class="text-slate-400 font-medium">Wedding Anniversary</span>
+            <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ formatDate(employee.anniversaryDate) }}</p>
           </div>
         </div>
 

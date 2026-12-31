@@ -27,6 +27,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import type { HRMSStats, LeaveRequest, AttendanceRecord, Employee } from '@/types/hrms'
 import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
 import CelebrationsCard from '@/components/updates/CelebrationsCard.vue'
+import ProfileChangeRequests from '@/components/employees/ProfileChangeRequests.vue'
 const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
@@ -217,6 +218,9 @@ const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
         </div>
       </div>
     </div>
+
+    <!-- Profile edits waiting for this user's approval (reporting manager or HR) -->
+    <ProfileChangeRequests mode="approvals" />
 
     <!-- Latest company announcements and this week's celebrations -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -948,3 +948,18 @@ export interface Celebration {
   /** Work anniversaries: years completed. */
   years?: number
 }
+
+/** An employee's request to change their own profile details. */
+export interface ProfileChangeRequest {
+  id: string
+  employeeId: string
+  employeeName: string
+  submittedOn: string
+  reason?: string
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
+  changes: { field: string; from: string; to: string }[]
+  own: boolean
+  canAct: boolean
+  rejectionReason?: string
+  waitingFor?: string
+}
