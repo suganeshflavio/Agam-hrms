@@ -92,13 +92,16 @@ const tops = computed(() => roots.value.filter((r) => reportsOf(r.id).length))
     <p v-if="error" class="p-8 text-center text-sm text-rose-600">{{ (error as ApiError)?.data || 'Could not load the org chart' }}</p>
     <p v-else-if="isLoading && !data" class="p-8 text-center text-sm text-slate-400">Loading…</p>
     <template v-else>
-      <div class="rounded-3xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 overflow-auto p-6">
-        <ul class="org-tree flex gap-10 justify-center min-w-max">
-          <OrgNode
-            v-for="r in tops" :key="r.id" :person="r" :reports-of="reportsOf" :team-size="teamSize" :expanded="expanded"
-            :highlight="found" @toggle="toggle" @open="(id) => router.push(`/employees/${id}`)"
-          />
-        </ul>
+      <!-- Each top-level manager's team is its own row, so none is hidden off to the side. -->
+      <div class="rounded-3xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 overflow-auto p-6 divide-y divide-slate-200/80 dark:divide-slate-800">
+        <div v-for="r in tops" :key="r.id" class="py-6 first:pt-0 last:pb-0" data-org-tree>
+          <ul class="org-tree flex w-max mx-auto">
+            <OrgNode
+              :person="r" :reports-of="reportsOf" :team-size="teamSize" :expanded="expanded"
+              :highlight="found" @toggle="toggle" @open="(id) => router.push(`/employees/${id}`)"
+            />
+          </ul>
+        </div>
         <p v-if="!tops.length" class="text-center text-sm text-slate-400">Nobody has a “Reporting to” set yet.</p>
       </div>
       <section v-if="unassigned.length" class="space-y-2">
