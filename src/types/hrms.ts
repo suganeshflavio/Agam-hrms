@@ -372,7 +372,9 @@ export interface AttendanceCalendar {
   employeeId: string
   /** The employee's joining date: earlier days come back with beforeJoining. */
   joinedOn?: string
-  days: { date: string; status: AttendanceDayStatus; beforeJoining?: boolean; leaveType?: string; checkIn?: string; checkOut?: string; workHours?: number; wfhPending?: boolean; location?: WorkLocation | 'WFH'; holidayName?: string; optionalHoliday?: boolean }[]
+  /** Late punch exceptions: set by the company (Settings); absent = no limit. */
+  lateRegularizations?: { limit: number; used: number }
+  days: { date: string; status: AttendanceDayStatus; beforeJoining?: boolean; late?: boolean; leaveType?: string; checkIn?: string; checkOut?: string; workHours?: number; wfhPending?: boolean; location?: WorkLocation | 'WFH'; holidayName?: string; optionalHoliday?: boolean }[]
   summary: Partial<Record<AttendanceDayStatus, number>>
 }
 

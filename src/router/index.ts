@@ -9,6 +9,7 @@ import ProjectDetailView from '@/views/ProjectDetailView.vue'
 import GeneralTasksView from '@/views/GeneralTasksView.vue'
 import LoginView from '@/views/LoginView.vue'
 import AdminView from '@/views/AdminView.vue'
+import SettingsView from '@/views/SettingsView.vue'
 import MasterDataView from '@/views/MasterDataView.vue'
 import EmployeesView from '@/views/EmployeesView.vue'
 import OnboardingView from '@/views/OnboardingView.vue'
@@ -64,6 +65,12 @@ const router = createRouter({
       path: '/admin',
       name: 'admin',
       component: AdminView,
+      meta: { requiresAuth: true, permission: 'admin' },
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: SettingsView,
       meta: { requiresAuth: true, permission: 'admin' },
     },
     {

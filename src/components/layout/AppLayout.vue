@@ -22,6 +22,7 @@ import {
   BarChart3,
   Megaphone,
   IdCard,
+  SlidersHorizontal,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
@@ -69,7 +70,6 @@ const navSections = computed(() => {
       title: 'Release 1 • Core HRMS',
       badge: 'Active',
       items: [
-        { name: 'HR Administration', path: '/admin', icon: ShieldCheck, permission: 'admin' },
         { name: 'Onboarding', path: '/employees', icon: Users, permission: 'employees' },
         { name: 'Attendance & Shifts', path: '/attendance', icon: Clock, permission: 'attendance', selfService: true },
         { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
@@ -88,6 +88,14 @@ const navSections = computed(() => {
         'everyone' in item ||
         ('team' in item && authUser.value?.managesTeam) ||
         (item.permission ? can(item.permission) : false)),
+    },
+    {
+      // HR Administration sits under Settings.
+      title: 'Settings',
+      items: [
+        { name: 'Settings', path: '/settings', icon: SlidersHorizontal, permission: 'admin' },
+        { name: 'HR Administration', path: '/admin', icon: ShieldCheck, permission: 'admin' },
+      ].filter((item) => can(item.permission)),
     },
     // {
     //   title: 'Work',

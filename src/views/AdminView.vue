@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   Building,
   MapPin,
@@ -462,6 +463,9 @@ const handleCreateRole = async () => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
+        <p class="text-[11px] font-semibold text-slate-400">
+          <RouterLink to="/settings" class="hover:text-[#1989d9]">Settings</RouterLink> › HR Administration
+        </p>
         <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
           HR Administration
         </h1>
