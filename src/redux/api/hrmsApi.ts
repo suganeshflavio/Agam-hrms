@@ -722,7 +722,7 @@ export const hrmsApi = createApi({
     }),
 
     // Work-from-home applications (approved days show as WFH in attendance)
-    applyWfh: builder.mutation<RemoteWorkRequest, { fromDate: string; toDate: string; reason: string; kind?: 'wfh' | 'on_duty'; dutyLocation?: string }>({
+    applyWfh: builder.mutation<RemoteWorkRequest, { fromDate: string; toDate: string; startTime?: string; endTime?: string; reason: string; kind?: 'wfh' | 'on_duty'; dutyLocation?: string }>({
       async queryFn(body) {
         return runQuery(() => apiRequest('/app/remote_work', { method: 'POST', body }))
       },

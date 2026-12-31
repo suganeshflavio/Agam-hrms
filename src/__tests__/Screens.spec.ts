@@ -254,7 +254,9 @@ describe('Screens backed by the API', () => {
     wrapper = await mountAt('/leaves')
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
     expect(urls.some((u) => u.includes('/app/leave_balances'))).toBe(false)
-    expect(wrapper.text()).toContain("isn't linked to an employee profile")
+    // The summary cards (balances, Pending Approvals, Total Approved) are no longer on this screen.
+    expect(wrapper.text()).not.toContain('Pending Approvals')
+    expect(wrapper.text()).not.toContain('Total Approved')
   })
 
   it('keeps an unfinished onboarding as a draft after closing the wizard', async () => {
@@ -339,6 +341,31 @@ describe('Screens backed by the API', () => {
 
     expect(postBody(fetchMock, '/app/remote_work')).toEqual({ fromDate: '2026-11-23', toDate: '2026-11-24', reason: 'Internet installation', kind: 'wfh' })
     expect(wrapper.text()).toContain('shows as WFH in your attendance calendar once approved')
+  })
+
+  it('asks for the hours when work from home is for a single day', async () => {
+    const fetchMock = stubBackend({
+      'POST /app/remote_work': {
+        id: '2', employeeId: '11', employeeName: 'Tester', fromDate: '2026-11-25', toDate: '2026-11-25', startTime: '14:00', endTime: '18:00',
+        days: 1, reason: 'Plumber visit at home', status: 'Pending', appliedOn: '2026-11-20', canCancel: true,
+      },
+    })
+    signIn(makeUser('General Employee'))
+    wrapper = await mountAt('/attendance?tab=approvals&sub=wfh&date=2026-11-25')
+    await settle()
+    const form = wrapper.find('form')
+    expect(form.find('[data-wfh-hours]').exists()).toBe(true)
+    await form.find('input[aria-label="Start time"]').setValue('14:00')
+    await form.find('input[aria-label="End time"]').setValue('13:00')
+    await form.find('textarea').setValue('Plumber visit at home')
+    await form.trigger('submit')
+    await settle()
+    expect(form.text()).toContain('End time must be after the start time')
+
+    await form.find('input[aria-label="End time"]').setValue('18:00')
+    await form.trigger('submit')
+    await settle()
+    expect(postBody(fetchMock, '/app/remote_work')).toMatchObject({ fromDate: '2026-11-25', toDate: '2026-11-25', startTime: '14:00', endTime: '18:00' })
   })
 
   it('shows approved work-from-home days as WFH in the calendar', async () => {

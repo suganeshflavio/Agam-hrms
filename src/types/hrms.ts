@@ -673,6 +673,9 @@ export interface RemoteWorkRequest {
   fromDate: string
   toDate: string
   days: number
+  /** One-day applications: the hours covered ("HH:MM"). */
+  startTime?: string
+  endTime?: string
   /** WFH or On Duty (official work away from the office). */
   kind?: 'WFH' | 'On Duty'
   dutyLocation?: string
