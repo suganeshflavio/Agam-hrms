@@ -768,7 +768,7 @@ const probationLabel = computed(() => {
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.designation }}</p>
           </div>
           <div class="space-y-1">
-            <span class="text-slate-400 font-medium">Salary Grade Band</span>
+            <span class="text-slate-400 font-medium">Grade</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.grade || '—' }}</p>
           </div>
           <div class="space-y-1">
@@ -807,16 +807,12 @@ const probationLabel = computed(() => {
             <p class="font-bold text-rose-600 text-sm">{{ formatDate(employee.leavingDate) }}</p>
           </div>
           <div class="space-y-1">
-            <span class="text-slate-400 font-medium">Reporting Manager</span>
+            <span class="text-slate-400 font-medium">Reporting to</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.reportingManagerName || 'Not assigned' }}</p>
           </div>
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">Shift Assignment</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.shift || 'Not assigned' }}</p>
-          </div>
-          <div class="space-y-1">
-            <span class="text-slate-400 font-medium">Team Lead</span>
-            <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.teamLeadName || 'Not assigned' }}</p>
           </div>
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">Approval Workflow</span>

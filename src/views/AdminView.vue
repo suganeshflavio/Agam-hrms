@@ -156,21 +156,20 @@ const removeWorkflow = (wf: ApprovalWorkflow) => {
 
 // ---- Salary grades (create / edit / delete)
 const isGradeModalOpen = ref(false)
-const gradeForm = ref({ id: '', name: '', level: 1, minSalary: 0, maxSalary: 0, benefits: '' })
+const gradeForm = ref({ id: '', name: '', level: 1, benefits: '' })
 const gradeFormError = ref('')
 const openGradeModal = (grade?: Grade) => {
   gradeFormError.value = ''
   gradeForm.value = grade
-    ? { id: grade.id, name: grade.name, level: grade.level, minSalary: grade.minSalary, maxSalary: grade.maxSalary, benefits: grade.benefits.join(', ') }
-    : { id: '', name: '', level: (grades.value?.length ?? 0) + 1, minSalary: 0, maxSalary: 0, benefits: '' }
+    ? { id: grade.id, name: grade.name, level: grade.level, benefits: grade.benefits.join(', ') }
+    : { id: '', name: '', level: (grades.value?.length ?? 0) + 1, benefits: '' }
   isGradeModalOpen.value = true
 }
 const saveGrade = async () => {
   const f = gradeForm.value
   if (!f.name.trim()) return (gradeFormError.value = 'Grade name is required')
-  if (Number(f.maxSalary) < Number(f.minSalary)) return (gradeFormError.value = 'Maximum salary must be at least the minimum')
   const body = {
-    name: f.name.trim(), level: Number(f.level), minSalary: Number(f.minSalary), maxSalary: Number(f.maxSalary),
+    name: f.name.trim(), level: Number(f.level),
     benefits: f.benefits.split(',').map((b) => b.trim()).filter(Boolean),
   }
   const { error } = f.id ? await updateGrade({ id: f.id, updates: body }) : await addGrade(body)
@@ -647,7 +646,7 @@ const handleCreateRole = async () => {
     <!-- 3. Grades Tab -->
     <div v-if="activeTab === 'grades'" class="space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-bold text-slate-900 dark:text-white">Salary Grades & Bands</h2>
+        <h2 class="text-base font-bold text-slate-900 dark:text-white">Salary Grades</h2>
         <button
           v-if="canCreateAdmin"
           @click="openGradeModal()"
@@ -663,7 +662,6 @@ const handleCreateRole = async () => {
             <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] font-semibold uppercase text-slate-400">
               <th class="py-3 px-6">Grade Name</th>
               <th class="py-3 px-6">Hierarchy Level</th>
-              <th class="py-3 px-6">Salary Band</th>
               <th class="py-3 px-6">Executive Benefits</th>
               <th class="py-3 px-6 text-right">Actions</th>
             </tr>
@@ -672,9 +670,6 @@ const handleCreateRole = async () => {
             <tr v-for="g in grades" :key="g.id" class="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
               <td class="py-4 px-6 font-bold text-slate-900 dark:text-white">{{ g.name }}</td>
               <td class="py-4 px-6 font-mono text-slate-600 dark:text-slate-300">Level {{ g.level }}</td>
-              <td class="py-4 px-6 font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                {{ formatMoney(g.minSalary) }} – {{ formatMoney(g.maxSalary) }}
-              </td>
               <td class="py-4 px-6 text-slate-600 dark:text-slate-300">
                 <span v-for="b in g.benefits" :key="b" class="inline-block mr-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">
                   {{ b }}
@@ -690,7 +685,7 @@ const handleCreateRole = async () => {
               </td>
             </tr>
             <tr v-if="!grades?.length">
-              <td colspan="5" class="py-10 text-center text-slate-400">No salary grades yet. Add your first grade.</td>
+              <td colspan="4" class="py-10 text-center text-slate-400">No salary grades yet. Add your first grade.</td>
             </tr>
           </tbody>
         </table>
@@ -1100,19 +1095,9 @@ const handleCreateRole = async () => {
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Grade Name</label>
             <input v-model="gradeForm.name" placeholder="e.g. Lead (L1-L2)" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
           </div>
-          <div class="grid grid-cols-3 gap-3">
-            <div>
-              <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Level</label>
-              <input v-model.number="gradeForm.level" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
-            </div>
-            <div>
-              <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Min Salary</label>
-              <input v-model.number="gradeForm.minSalary" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
-            </div>
-            <div>
-              <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Max Salary</label>
-              <input v-model.number="gradeForm.maxSalary" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
-            </div>
+          <div class="max-w-[8rem]">
+            <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Level</label>
+            <input v-model.number="gradeForm.level" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
           </div>
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Benefits (comma separated)</label>

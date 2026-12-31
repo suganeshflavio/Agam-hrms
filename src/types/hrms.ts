@@ -178,6 +178,7 @@ export interface Employee {
   avatarUrl?: string
   dateOfBirth?: string
   gender?: 'Male' | 'Female' | 'Non-binary' | 'Other' | 'Prefer not to say'
+  anniversaryDate?: string
   address?: string
   emergencyContact?: string | {
     name: string
