@@ -270,24 +270,50 @@ describe('Screens backed by the API', () => {
     await wrapper.find('#firstName').setValue('Priya')
     await wrapper.find('#city').setValue('Chennai')
     await settle()
-    const stored = Object.keys(localStorage).find((k) => k.startsWith('agam-hrms:onboard-draft:'))
+    const stored = Object.keys(localStorage).find((k) => k.startsWith('agam-hrms:onboard-drafts:'))
     expect(stored).toBeDefined()
     expect(localStorage.getItem(stored!)).not.toContain('accountNumber')
+    const savedDrafts = () => JSON.parse(localStorage.getItem(stored!) || '[]') as unknown[]
+    expect(savedDrafts()).toHaveLength(1)
 
-    // Close with the X, then reopen: the typed details come back.
+    // Close with the X, then reopen: the saved draft is listed; continuing brings the details back.
     await wrapper.find('.fixed.inset-0 button').trigger('click')
     await settle()
     expect(wrapper.find('#firstName').exists()).toBe(false)
     await openWizard()
+    expect(wrapper.findAll('[data-draft]')).toHaveLength(1)
+    expect(wrapper.find('[data-drafts]').text()).toContain('Priya')
+    await wrapper.find('[data-continue]').trigger('click')
+    await settle()
     expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('Priya')
     expect((wrapper.find('#city').element as HTMLInputElement).value).toBe('Chennai')
-    expect(wrapper.text()).toContain('Continuing your saved draft')
+    expect(wrapper.text()).toContain('Continuing the draft for Priya')
 
-    // Discarding clears it.
-    await wrapper.findAll('button').find((b) => b.text().includes('Discard draft'))!.trigger('click')
+    // A second employee gets its own draft alongside the first.
+    await wrapper.find('.fixed.inset-0 button').trigger('click')
+    await settle()
+    await openWizard()
+    await wrapper.find('[data-new-draft]').trigger('click')
     await settle()
     expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('')
-    expect(localStorage.getItem(stored!)).toBeNull()
+    await wrapper.find('#firstName').setValue('Arun')
+    await settle()
+    expect(savedDrafts()).toHaveLength(2)
+
+    // Both are listed; deleting one keeps the other, and discarding a continued draft clears it.
+    await wrapper.find('.fixed.inset-0 button').trigger('click')
+    await settle()
+    await openWizard()
+    expect(wrapper.findAll('[data-draft]')).toHaveLength(2)
+    await wrapper.findAll('[data-draft]').find((li) => li.text().includes('Arun'))!.findAll('button').find((b) => b.text().includes('Delete'))!.trigger('click')
+    await settle()
+    expect(savedDrafts()).toHaveLength(1)
+    await wrapper.find('[data-continue]').trigger('click')
+    await settle()
+    await wrapper.findAll('button').find((b) => b.text().includes('Discard this draft'))!.trigger('click')
+    await settle()
+    expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('')
+    expect(savedDrafts()).toHaveLength(0)
   })
 
   it('applies for work from home from self-service', async () => {

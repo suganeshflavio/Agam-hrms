@@ -10,6 +10,8 @@ import ExitDetailPanel from '@/components/exits/ExitDetailPanel.vue'
 import ResignationPanel from '@/components/requests/ResignationPanel.vue'
 import { formatDay } from '@/components/attendance/time'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Exit management (SRS 6.10): clearance checklist, exit interview, full & final
 // settlement and relieving / experience letters for approved resignations.
@@ -34,6 +36,9 @@ const STATUS_CLS: Record<string, string> = {
 }
 const chip = (on: boolean) => (on ? 'bg-[#1989d9] border-[#1989d9] text-white' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300')
 const dueText = (e: ExitSummary) => (e.status === 'Exited' ? 'Exited' : e.daysLeft > 0 ? `${e.daysLeft} day(s) left` : e.daysLeft === 0 ? 'Last day today' : 'Notice served')
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(list, 12)
 </script>
 
 <template>
@@ -63,7 +68,7 @@ const dueText = (e: ExitSummary) => (e.status === 'Exited' ? 'Exited' : e.daysLe
       </p>
       <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <button
-          v-for="e in list" :key="e.id" type="button" :data-exit="e.id"
+          v-for="e in pageItems" :key="e.id" type="button" :data-exit="e.id"
           class="text-left p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-[#1989d9]/50 hover:shadow-md transition-all cursor-pointer space-y-3"
           @click="select(e.id)"
         >
@@ -87,6 +92,7 @@ const dueText = (e: ExitSummary) => (e.status === 'Exited' ? 'Exited' : e.daysLe
           </div>
         </button>
       </div>
+      <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" class="mt-4 rounded-2xl border border-slate-200/80 dark:border-slate-800" />
     </template>
 
     <!-- Detail -->

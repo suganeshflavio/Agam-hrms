@@ -9,6 +9,8 @@ import { usePermissions } from '@/composables/usePermissions'
 import type { Project, ProjectStatus, Todo } from '@/types/hrms'
 import ProjectFormModal from '@/components/work/ProjectFormModal.vue'
 import { formatDay } from '@/components/attendance/time'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Every project (Projects & Tasks "Read"), otherwise the ones you manage or belong to.
 const router = useRouter()
@@ -35,6 +37,9 @@ const STATUS: Record<ProjectStatus, string> = {
 }
 const initials = (name: string) => name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
 const team = (p: Project) => [...(p.managerName ? [p.managerName] : []), ...p.members.map((m) => m.name)]
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(list, 12)
 </script>
 
 <template>
@@ -93,7 +98,7 @@ const team = (p: Project) => [...(p.managerName ? [p.managerName] : []), ...p.me
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
       <button
-        v-for="p in list" :key="p.id" type="button"
+        v-for="p in pageItems" :key="p.id" type="button"
         class="text-left p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col gap-4"
         @click="router.push(`/projects/${p.id}`)"
       >
@@ -136,6 +141,7 @@ const team = (p: Project) => [...(p.managerName ? [p.managerName] : []), ...p.me
         </div>
       </button>
     </div>
+    <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" class="mt-4 rounded-2xl border border-slate-200/80 dark:border-slate-800" />
 
     <ProjectFormModal v-if="showForm" @close="showForm = false" @saved="(p) => router.push(`/projects/${p.id}`)" />
   </div>

@@ -18,6 +18,8 @@ import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
 import type { MasterDataItem, MasterDataCategory } from '@/types/mdm'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 const selectedCategory = ref<MasterDataCategory>('employment_type')
 
@@ -75,6 +77,9 @@ const handleDelete = (id: string, name: string) => {
     onConfirm: () => deleteItem(id),
   })
 }
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(allItems, 20)
 </script>
 
 <template>
@@ -137,7 +142,7 @@ const handleDelete = (id: string, name: string) => {
               </td>
             </tr>
             <tr
-              v-for="item in allItems"
+              v-for="item in pageItems"
               :key="item.id"
               class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
             >
@@ -176,6 +181,7 @@ const handleDelete = (id: string, name: string) => {
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
     </div>
 
     <!-- Add Item Modal -->

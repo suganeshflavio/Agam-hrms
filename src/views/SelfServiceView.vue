@@ -44,6 +44,8 @@ import PayslipLines from '@/components/payroll/PayslipLines.vue'
 import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
 import PoliciesPanel from '@/components/updates/PoliciesPanel.vue'
 import { usePunch } from '@/composables/usePunch'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 const router = useRouter()
 const currentUser = useAppSelector((state) => state.auth.user)
@@ -238,6 +240,11 @@ const withdrawLeave = (leave: LeaveRequest) => {
     },
   })
 }
+
+// Pagination (MOM #24)
+const { page: pageLeaves, pageItems: pageItemsLeaves, total: totalLeaves, pageSize: pageSizeLeaves, needed: neededLeaves } = usePaged(myLeaves, 10)
+const { page: pagePayslips, pageItems: pageItemsPayslips, total: totalPayslips, pageSize: pageSizePayslips, needed: neededPayslips } = usePaged(myPayslips, 10)
+const { page: pageAttendance, pageItems: pageItemsAttendance, total: totalAttendance, pageSize: pageSizeAttendance, needed: neededAttendance } = usePaged(myAttendance, 15)
 </script>
 
 <template>
@@ -563,7 +570,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
                 </td>
               </tr>
               <tr
-                v-for="leave in myLeaves"
+                v-for="leave in pageItemsLeaves"
                 :key="leave.id"
                 class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
               >
@@ -605,6 +612,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
             </tbody>
           </table>
         </div>
+        <ListPagination v-if="neededLeaves" v-model:page="pageLeaves" :total="totalLeaves" :page-size="pageSizeLeaves" />
       </div>
     </div>
 
@@ -636,7 +644,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
                 </td>
               </tr>
               <tr
-                v-for="slip in myPayslips"
+                v-for="slip in pageItemsPayslips"
                 :key="slip.id"
                 @click="selectedPayslip = slip"
                 class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
@@ -673,6 +681,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
             </tbody>
           </table>
         </div>
+        <ListPagination v-if="neededPayslips" v-model:page="pagePayslips" :total="totalPayslips" :page-size="pageSizePayslips" />
       </div>
     </div>
 
@@ -703,7 +712,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
                 </td>
               </tr>
               <tr
-                v-for="rec in myAttendance"
+                v-for="rec in pageItemsAttendance"
                 :key="rec.id"
                 class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
               >
@@ -731,6 +740,7 @@ const withdrawLeave = (leave: LeaveRequest) => {
             </tbody>
           </table>
         </div>
+        <ListPagination v-if="neededAttendance" v-model:page="pageAttendance" :total="totalAttendance" :page-size="pageSizeAttendance" />
       </div>
     </div>
 

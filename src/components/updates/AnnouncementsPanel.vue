@@ -10,6 +10,8 @@ import { formatDay } from '@/components/attendance/time'
 import SearchSelect from '@/components/forms/SearchSelect.vue'
 import RichTextEditor from '@/components/forms/RichTextEditor.vue'
 import { richTextIsEmpty, sanitizeRichText } from '@/components/forms/richText'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Company announcements. HR posts (to everyone or chosen departments); everyone reads.
 const props = withDefaults(defineProps<{ limit?: number; compact?: boolean }>(), { limit: 0, compact: false })
@@ -60,6 +62,9 @@ const audience = (a: Announcement) =>
   a.departmentIds.length ? (departments.value || []).filter((d) => a.departmentIds.includes(d.id)).map((d) => d.name).join(', ') || 'Selected departments' : 'Everyone'
 defineExpose({ startNew })
 const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-[#1989d9]/30'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(list, 10)
 </script>
 
 <template>
@@ -82,7 +87,7 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
     <div v-else-if="isLoading && !announcements" class="p-8 text-center text-sm text-slate-400">Loading…</div>
     <p v-else-if="!list.length" class="p-8 text-center text-sm text-slate-400">No announcements right now.</p>
     <ul v-else class="divide-y divide-slate-100 dark:divide-slate-800">
-      <li v-for="a in list" :key="a.id" class="p-4 sm:px-5 space-y-1.5" :data-announcement="a.id">
+      <li v-for="a in pageItems" :key="a.id" class="p-4 sm:px-5 space-y-1.5" :data-announcement="a.id">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -100,6 +105,7 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
         <div class="rich-text text-sm text-slate-600 dark:text-slate-300 break-words" :class="compact ? 'line-clamp-2' : ''" v-html="sanitizeRichText(a.body)"></div>
       </li>
     </ul>
+    <ListPagination v-if="needed && !compact" v-model:page="page" :total="total" :page-size="pageSize" />
 
     <div v-if="editing" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4" @click.self="editing = null">
       <form class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-6 space-y-3 max-h-[92vh] overflow-y-auto" role="dialog" aria-label="Announcement" @submit.prevent="submit">

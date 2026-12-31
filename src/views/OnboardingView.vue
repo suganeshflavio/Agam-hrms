@@ -33,6 +33,8 @@ import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
 import type { ApiError } from '@/services/apiClient'
 import { shiftLabel } from '@/components/attendance/time'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 const router = useRouter()
 // Access follows HR Administration -> Roles & Permissions ("Employee Onboarding" row).
@@ -207,6 +209,9 @@ const filteredCandidates = computed(() => {
     return c.status === selectedFilter.value
   })
 })
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(filteredCandidates, 12)
 </script>
 
 <template>
@@ -283,7 +288,7 @@ const filteredCandidates = computed(() => {
     <!-- Candidate Cards Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <div
-        v-for="cand in filteredCandidates"
+        v-for="cand in pageItems"
         :key="cand.id"
         class="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-4"
       >
@@ -366,6 +371,7 @@ const filteredCandidates = computed(() => {
         </div>
       </div>
     </div>
+    <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" class="mt-4 rounded-2xl border border-slate-200/80 dark:border-slate-800" />
 
     <!-- Modal 1: Complete Onboarding & Role/Grade Assignment -->
     <div

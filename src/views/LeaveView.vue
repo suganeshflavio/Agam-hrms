@@ -33,6 +33,8 @@ import LeaveEncashments from '@/components/leave/LeaveEncashments.vue'
 import { apiBlob, type ApiError } from '@/services/apiClient'
 import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 const currentUser = useAppSelector((state) => state.auth.user)
 // Access from Roles & Permissions: Leave Management row. Approve/Reject
@@ -555,6 +557,10 @@ watch(
   },
   { immediate: true },
 )
+
+// Pagination (MOM #24)
+const { page: pageLeaves, pageItems: pageItemsLeaves, total: totalLeaves, pageSize: pageSizeLeaves, needed: neededLeaves } = usePaged(filteredLeaves, 15)
+const { page: pageHolidays, pageItems: pageItemsHolidays, total: totalHolidays, pageSize: pageSizeHolidays, needed: neededHolidays } = usePaged(holidays, 15)
 </script>
 
 <template>
@@ -682,7 +688,7 @@ watch(
                 </td>
               </tr>
               <tr
-                v-for="leave in filteredLeaves"
+                v-for="leave in pageItemsLeaves"
                 :key="leave.id"
                 class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
               >
@@ -754,6 +760,7 @@ watch(
             </tbody>
           </table>
         </div>
+        <ListPagination v-if="neededLeaves" v-model:page="pageLeaves" :total="totalLeaves" :page-size="pageSizeLeaves" />
       </div>
     </div>
 
@@ -875,7 +882,7 @@ watch(
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
             <tr
-              v-for="holiday in holidays"
+              v-for="holiday in pageItemsHolidays"
               :key="holiday.id"
               class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
             >
@@ -929,6 +936,7 @@ watch(
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="neededHolidays" v-model:page="pageHolidays" :total="totalHolidays" :page-size="pageSizeHolidays" />
     </div>
 
     <!-- Modal: Request Leave Dialog -->
