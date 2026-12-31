@@ -71,6 +71,30 @@ onMounted(async () => {
   }
 })
 
+// The on/off switches save as soon as they're flipped (no separate Save needed);
+// the signed-in user's menu updates straight away.
+const toggling = ref<'' | 'payroll' | 'encashment'>('')
+const saveSwitch = async (which: 'payroll' | 'encashment') => {
+  saveError.value = ''
+  saved.value = ''
+  const on = which === 'payroll' ? form.payrollEnabled : form.encashmentEnabled
+  toggling.value = which
+  try {
+    await apiRequest('/administration/company/settings', {
+      method: 'PATCH',
+      body: { settings: which === 'payroll' ? { payroll: { module_enabled: on } } : { leave: { encashment_enabled: on } } },
+    })
+    saved.value = `${which === 'payroll' ? 'Payroll module' : 'Leave encashment'} turned ${on ? 'on' : 'off'}`
+    void refreshSession()
+  } catch (err) {
+    if (which === 'payroll') form.payrollEnabled = !on
+    else form.encashmentEnabled = !on
+    saveError.value = (err as ApiError).data || 'Could not save the setting'
+  } finally {
+    toggling.value = ''
+  }
+}
+
 const save = async () => {
   saveError.value = ''
   saved.value = ''
@@ -85,8 +109,6 @@ const save = async () => {
       method: 'PATCH',
       body: {
         settings: {
-          payroll: { module_enabled: form.payrollEnabled },
-          leave: { encashment_enabled: form.encashmentEnabled },
           attendance: { late_regularizations_per_month: form.lateLimitOn ? limit : null },
         },
       },
@@ -152,7 +174,7 @@ const card = 'rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 
                 <p class="text-xs text-slate-500 mt-0.5">When off, the Payroll &amp; Tax menu, payroll runs and payslips are hidden for everyone. Salaries on employee records are kept.</p>
               </div>
               <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
-                <input v-model="form.payrollEnabled" type="checkbox" role="switch" class="peer sr-only" :disabled="!canEdit" aria-label="Payroll module" />
+                <input v-model="form.payrollEnabled" type="checkbox" role="switch" class="peer sr-only" :disabled="!canEdit || !!toggling" aria-label="Payroll module" @change="saveSwitch('payroll')" />
                 <span class="relative w-10 h-6 rounded-full bg-slate-300 dark:bg-slate-700 peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
                 {{ form.payrollEnabled ? 'On' : 'Off' }}
               </label>
@@ -167,7 +189,7 @@ const card = 'rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 
                 <p class="text-xs text-slate-500 mt-0.5">When off, nobody can request encashment and the Encashment section is hidden. Leave types keep their encashment rules for when it's turned back on.</p>
               </div>
               <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
-                <input v-model="form.encashmentEnabled" type="checkbox" role="switch" class="peer sr-only" :disabled="!canEdit" aria-label="Leave encashment" />
+                <input v-model="form.encashmentEnabled" type="checkbox" role="switch" class="peer sr-only" :disabled="!canEdit || !!toggling" aria-label="Leave encashment" @change="saveSwitch('encashment')" />
                 <span class="relative w-10 h-6 rounded-full bg-slate-300 dark:bg-slate-700 peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
                 {{ form.encashmentEnabled ? 'On' : 'Off' }}
               </label>

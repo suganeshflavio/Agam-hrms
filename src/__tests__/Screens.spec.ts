@@ -1259,6 +1259,20 @@ describe('Screens backed by the API', () => {
     expect(card.text()).toContain('Birthday · today')
     expect(card.text()).toContain('4 years at the company')
   })
+  it('saves a company switch in Settings › General as soon as it is flipped', async () => {
+    const fetchMock = stubBackend({
+      'GET /administration/company/settings': { leave: { encashment_enabled: true }, payroll: { module_enabled: false } },
+      'PATCH /administration/company/settings': {},
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/settings')
+    await settle()
+    await wrapper.find('input[aria-label="Leave encashment"]').setValue(false)
+    await settle()
+    const patch = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/administration/company/settings') && (init as RequestInit).method === 'PATCH')!
+    expect(JSON.parse(String((patch[1] as RequestInit).body))).toEqual({ settings: { leave: { encashment_enabled: false } } })
+    expect(wrapper.text()).toContain('Leave encashment turned off')
+  })
   it('edits and deletes a branch in HR Administration', async () => {
     const branch = { id: '3', name: 'Madurai', code: 'MDU', address: '', city: 'Madurai', country: 'India', isHeadquarters: false, timezone: 'Asia/Kolkata', activeEmployees: 0 }
     const fetchMock = stubBackend({
