@@ -10,6 +10,7 @@ import GeneralTasksView from '@/views/GeneralTasksView.vue'
 import LoginView from '@/views/LoginView.vue'
 import AdminView from '@/views/AdminView.vue'
 import SettingsView from '@/views/SettingsView.vue'
+import OrgChartView from '@/views/OrgChartView.vue'
 import MasterDataView from '@/views/MasterDataView.vue'
 import EmployeesView from '@/views/EmployeesView.vue'
 import OnboardingView from '@/views/OnboardingView.vue'
@@ -66,6 +67,12 @@ const router = createRouter({
       name: 'admin',
       component: AdminView,
       meta: { requiresAuth: true, permission: 'admin' },
+    },
+    {
+      path: '/org-chart',
+      name: 'org-chart',
+      component: OrgChartView,
+      meta: { requiresAuth: true },
     },
     {
       path: '/settings',

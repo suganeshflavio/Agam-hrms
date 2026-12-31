@@ -986,3 +986,15 @@ export interface WhosOut {
     isMe?: boolean
   }[]
 }
+
+/** One person in the reporting hierarchy (org chart). */
+export interface OrgChartPerson {
+  id: string
+  name: string
+  designation: string
+  department: string
+  avatarUrl?: string
+  managerId?: string
+  workStatus?: WorkStatus
+  isMe?: boolean
+}

@@ -22,6 +22,7 @@ import {
   BarChart3,
   Megaphone,
   IdCard,
+  Network,
   SlidersHorizontal,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
@@ -79,6 +80,7 @@ const navSections = computed(() => {
         // Everyone opens their own 360° profile; HR also reaches others' from Onboarding.
         { name: 'My Profile', path: `/employees/${authUser.value?.employeeId}`, icon: IdCard, profileOnly: true },
         { name: 'Announcements', path: '/updates', icon: Megaphone, everyone: true },
+        { name: 'Org Chart', path: '/org-chart', icon: Network, everyone: true },
         { name: 'Reports', path: '/reports', icon: BarChart3, permission: 'attendance', team: true },
         // My Tasks only needs an employee profile; Self-Service follows its row in Roles & Permissions.
         { name: 'My Tasks', path: '/todos', icon: ListTodo, profileOnly: true },

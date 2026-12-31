@@ -46,6 +46,7 @@ import type {
   ProfileChangeRequest,
   WhosOut,
   WorkStatus,
+  OrgChartPerson,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -747,6 +748,12 @@ export const hrmsApi = createApi({
     }),
 
     // Resignation
+    getOrgChart: builder.query<OrgChartPerson[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/org_chart'))
+      },
+      providesTags: ['Employees'],
+    }),
     getWhosOut: builder.query<WhosOut, void>({
       async queryFn() {
         return runQuery(() => apiRequest('/app/whos_out'))
