@@ -77,6 +77,8 @@ export interface ApprovalWorkflow {
     approverRole: string
     description: string
   }[]
+  /** Leave workflows: the leave types they apply to (empty = all). */
+  leaveTypeIds?: string[]
   status: 'Active' | 'Draft'
 }
 
@@ -178,6 +180,9 @@ export interface Employee {
   avatarUrl?: string
   dateOfBirth?: string
   gender?: 'Male' | 'Female' | 'Non-binary' | 'Other' | 'Prefer not to say'
+  anniversaryDate?: string
+  /** "Set status" while in force (Out of office, Do not disturb, ...). */
+  workStatus?: WorkStatus
   address?: string
   emergencyContact?: string | {
     name: string
@@ -369,7 +374,9 @@ export interface AttendanceCalendar {
   employeeId: string
   /** The employee's joining date: earlier days come back with beforeJoining. */
   joinedOn?: string
-  days: { date: string; status: AttendanceDayStatus; beforeJoining?: boolean; leaveType?: string; checkIn?: string; checkOut?: string; workHours?: number; wfhPending?: boolean; location?: WorkLocation | 'WFH'; holidayName?: string; optionalHoliday?: boolean }[]
+  /** Late punch exceptions: set by the company (Settings); absent = no limit. */
+  lateRegularizations?: { limit: number; used: number }
+  days: { date: string; status: AttendanceDayStatus; beforeJoining?: boolean; late?: boolean; leaveType?: string; checkIn?: string; checkOut?: string; workHours?: number; wfhPending?: boolean; location?: WorkLocation | 'WFH'; holidayName?: string; optionalHoliday?: boolean }[]
   summary: Partial<Record<AttendanceDayStatus, number>>
 }
 
@@ -416,6 +423,9 @@ export interface LeaveTypePolicy {
   encashable?: boolean
   /** Per year; empty = no limit. */
   maxEncashDays?: number | null
+  /** Who can apply: empty = everyone. */
+  applicableGender?: 'Male' | 'Female' | null
+  applicableMaritalStatus?: 'Married' | null
   // Used when no Leave approval workflow is active (HR Administration -> Approval Workflows).
   approvalFlow?: 'Manager only' | 'Manager, then HR' | 'HR only'
 }
@@ -939,4 +949,57 @@ export interface Celebration {
   isMe?: boolean
   /** Work anniversaries: years completed. */
   years?: number
+}
+
+/** An employee's request to change their own profile details. */
+export interface ProfileChangeRequest {
+  id: string
+  employeeId: string
+  employeeName: string
+  submittedOn: string
+  reason?: string
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
+  changes: { field: string; from: string; to: string }[]
+  own: boolean
+  canAct: boolean
+  rejectionReason?: string
+  waitingFor?: string
+}
+
+export type WorkStatusCode = 'out_of_office' | 'dnd' | 'in_meeting' | 'on_break' | 'travelling' | 'sick'
+export interface WorkStatus { code: WorkStatusCode; label: string; note?: string; until?: string }
+
+/** Dashboard "Who's out": on leave, out of office, WFH / on duty. */
+export interface WhosOut {
+  date: string
+  total: number
+  people: {
+    employeeId: string
+    employeeName: string
+    designation: string
+    department: string
+    avatarUrl?: string
+    kind: 'leave' | 'out_of_office' | 'sick' | 'travelling' | 'on_duty' | 'wfh'
+    label: string
+    detail?: string
+    note?: string
+    isMe?: boolean
+  }[]
+}
+
+/** One person in the reporting hierarchy (org chart). */
+export interface OrgChartPerson {
+  id: string
+  name: string
+  designation: string
+  department: string
+  avatarUrl?: string
+  managerId?: string
+  workStatus?: WorkStatus
+  isMe?: boolean
+  /** Work details shown when the person is clicked (no personal details). */
+  employeeCode?: string
+  email?: string
+  location?: string
+  joinedOn?: string
 }

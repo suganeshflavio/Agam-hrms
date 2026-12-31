@@ -300,7 +300,7 @@ const tooltip = (d: Day) =>
 
 // ---- Quick actions (own calendar)
 const applyLeave = () => router.push('/leaves')
-const applyWfh = () => router.push({ path: '/self-service', query: { tab: 'wfh' } })
+const applyWfh = () => router.push({ path: '/attendance', query: { tab: 'approvals', sub: 'wfh' } })
 const regularizeSelected = () => {
   if (canRequest.value) openForm()
 }
@@ -367,7 +367,7 @@ const popRegularize = () => {
   nextTick(() => detailsEl.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
 }
 const popLeave = (date: string) => router.push({ path: '/leaves', query: { apply: date } })
-const popWfh = (date: string) => router.push({ path: '/self-service', query: { tab: 'wfh', date } })
+const popWfh = (date: string) => router.push({ path: '/attendance', query: { tab: 'approvals', sub: 'wfh', date } })
 const popLabel = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' })
 
@@ -404,6 +404,10 @@ watch(monthKey, closePopup)
         <div class="min-w-0">
           <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ title }}</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">{{ summary.marked }} day(s) marked · {{ summary.missed }} missed in {{ monthLabel }}</p>
+          <p v-if="calendar?.lateRegularizations" class="text-[11px] font-semibold mt-0.5" data-late-allowance
+             :class="calendar.lateRegularizations.used >= calendar.lateRegularizations.limit ? 'text-rose-600' : 'text-amber-600'">
+            Late-punch regularizations: {{ calendar.lateRegularizations.used }} of {{ calendar.lateRegularizations.limit }} used this month
+          </p>
         </div>
       </div>
     </div>
@@ -554,6 +558,11 @@ watch(monthKey, closePopup)
                     class="absolute top-1 left-1 w-2 h-2 rounded-full bg-sky-400 ring-2 ring-white dark:ring-slate-900"
                     title="Work from home pending approval"
                   ></span>
+                  <span
+                    v-if="cell.late" data-late
+                    class="absolute bottom-1 right-1 px-1 rounded text-[8px] font-extrabold uppercase bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+                    title="Late check-in"
+                  >Late</span>
                 </button>
               </template>
             </div>
@@ -589,6 +598,9 @@ watch(monthKey, closePopup)
             </p>
             <p v-else-if="selectedDay.status === 'holiday' && selectedDay.holidayName" class="mt-2 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300">
               {{ selectedDay.holidayName }}
+            </p>
+            <p v-if="selectedDay.late" class="mt-2 text-[11px] font-semibold text-orange-700 dark:text-orange-300">
+              Late check-in{{ calendar?.lateRegularizations ? ` — regularizing it uses 1 of ${calendar.lateRegularizations.limit} late-punch exceptions this month` : '' }}
             </p>
             <p v-if="selectedDay.wfhPending" class="mt-2 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
               Work from home applied for this day — waiting for approval
@@ -799,6 +811,9 @@ watch(monthKey, closePopup)
           </button>
           <p v-if="pendingDates.has(popDay.date)" class="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Regularization pending approval.</p>
           <p v-if="popDay.wfhPending" class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Work from home pending approval.</p>
+          <p v-if="popDay.late" class="text-[11px] font-semibold text-orange-700 dark:text-orange-300">
+            Late check-in<template v-if="calendar?.lateRegularizations"> · {{ calendar.lateRegularizations.used }}/{{ calendar.lateRegularizations.limit }} late-punch exceptions used</template>
+          </p>
           <p v-if="!hasPopActions && !pendingDates.has(popDay.date) && !popDay.wfhPending" class="text-[11px] text-slate-500">Nothing to do for this day.</p>
           <p v-if="punch.error.value" class="text-[11px] font-semibold text-rose-600 break-words">{{ punch.error.value }}</p>
         </div>

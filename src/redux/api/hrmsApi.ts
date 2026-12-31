@@ -43,6 +43,10 @@ import type {
   Announcement,
   CompanyPolicy,
   Celebration,
+  ProfileChangeRequest,
+  WhosOut,
+  WorkStatus,
+  OrgChartPerson,
 } from '@/types/hrms'
 
 /** Every cache tag; invalidating one refetches the queries on screen that use it. */
@@ -74,6 +78,8 @@ export const API_TAGS = [
     'LetterTemplates',
     'Announcements',
     'Policies',
+    'ProfileChanges',
+    'WhosOut',
 ] as const
 export type ApiTag = (typeof API_TAGS)[number]
 
@@ -742,6 +748,49 @@ export const hrmsApi = createApi({
     }),
 
     // Resignation
+    getOrgChart: builder.query<OrgChartPerson[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/org_chart'))
+      },
+      providesTags: ['Employees'],
+    }),
+    getWhosOut: builder.query<WhosOut, void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/whos_out'))
+      },
+      providesTags: ['WhosOut', 'Leaves', 'RemoteWork'],
+    }),
+    setMyStatus: builder.mutation<{ workStatus?: WorkStatus }, { status: string; note?: string; until?: string }>({
+      async queryFn(body) {
+        return runQuery(() => apiRequest('/app/me/status', { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['WhosOut', 'Employees'],
+    }),
+    // Employees' own profile edits, approved by their reporting manager or HR.
+    getProfileChanges: builder.query<ProfileChangeRequest[], void>({
+      async queryFn() {
+        return runQuery(() => apiRequest('/app/profile_changes'))
+      },
+      providesTags: ['ProfileChanges'],
+    }),
+    requestProfileChange: builder.mutation<ProfileChangeRequest, { changes: Record<string, string>; reason?: string }>({
+      async queryFn(body) {
+        return runQuery(() => apiRequest('/app/profile_changes', { method: 'POST', body }))
+      },
+      invalidatesTags: ['ProfileChanges'],
+    }),
+    decideProfileChange: builder.mutation<ProfileChangeRequest, { id: string; status: 'Approved' | 'Rejected'; remarks?: string }>({
+      async queryFn({ id, ...body }) {
+        return runQuery(() => apiRequest(`/app/profile_changes/${id}`, { method: 'PATCH', body }))
+      },
+      invalidatesTags: ['ProfileChanges', 'Employees'],
+    }),
+    cancelProfileChange: builder.mutation<ProfileChangeRequest, string>({
+      async queryFn(id) {
+        return runQuery(() => apiRequest(`/app/profile_changes/${id}/cancel`, { method: 'POST' }))
+      },
+      invalidatesTags: ['ProfileChanges'],
+    }),
     getResignations: builder.query<Resignation[], void>({
       async queryFn() {
         return runQuery(() => apiRequest('/app/resignations'))

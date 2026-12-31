@@ -11,6 +11,7 @@ import { usePermissions } from '@/composables/usePermissions'
 import { apiRequest, type ApiError } from '@/services/apiClient'
 import type { Branch, Department, Employee, Grade, Shift, ApprovalWorkflow, RolePermission } from '@/types/hrms'
 import { shiftLabel } from '@/components/attendance/time'
+import SearchSelect from '@/components/forms/SearchSelect.vue'
 
 // Without +employee+ this onboards a new employee; with it, the same steps edit
 // that employee (documents are managed from the profile; the login's access role
@@ -44,7 +45,7 @@ const minimumBirthDate = (() => {
 })()
 const form = reactive({
   // personal
-  firstName: '', middleName: '', lastName: '', dateOfBirth: '', gender: '', nationality: '', maritalStatus: '',
+  firstName: '', middleName: '', lastName: '', dateOfBirth: '', gender: '', nationality: '', maritalStatus: '', anniversaryDate: '',
   personalEmail: '', phone: '',
   address: '', city: '', state: '', postalCode: '', country: '',
   permanentSame: 'Yes', permanentLine: '', permanentCity: '', permanentState: '', permanentPostalCode: '', permanentCountry: '',
@@ -55,7 +56,7 @@ const form = reactive({
   // bank & statutory
   bankName: '', accountName: '', accountNumber: '', routingCode: '', accountType: 'Savings', panNumber: '', uanNumber: '',
   // team & access
-  reportingManagerId: '', teamLeadId: '', createLogin: true, loginRole: 'General Employee',
+  reportingManagerId: '', createLogin: true, loginRole: 'General Employee',
 })
 
 // Edit mode: start from the employee's current details. PAN and the bank
@@ -72,6 +73,7 @@ if (props.employee) {
     noticePeriodDays: e.noticePeriodDays != null ? String(e.noticePeriodDays) : '',
     firstName: e.firstName || '', middleName: e.middleName || '', lastName: e.lastName || '',
     dateOfBirth: e.dateOfBirth || '', gender: e.gender || '', nationality: e.nationality || '', maritalStatus: e.maritalStatus || '',
+    anniversaryDate: e.anniversaryDate || '',
     personalEmail: e.personalEmail || '', phone: e.phone || '',
     address: a.line || e.address || '', city: a.city || '', state: a.state || '', postalCode: a.postalCode || '', country: a.country || '',
     emergencyName: contact?.name || '', emergencyRelation: contact?.relation || '', emergencyPhone: contact?.phone || '',
@@ -83,16 +85,20 @@ if (props.employee) {
     bankName: e.bankDetails?.bankName || '', accountName: e.bankDetails?.accountName || '', accountNumber: '',
     routingCode: e.bankDetails?.routingCode || '', accountType: e.bankDetails?.accountType || 'Savings',
     panNumber: '', uanNumber: e.uanNumber || '',
-    reportingManagerId: e.reportingManagerId || '', teamLeadId: e.teamLeadId || '',
+    reportingManagerId: e.reportingManagerId || '',
     createLogin: false,
   })
 }
 // New-employee drafts: progress is kept in this browser (per signed-in user) so
-// closing the wizard doesn't lose it. Account number and PAN are never stored.
+// closing the wizard doesn't lose it. Several drafts can be kept at once, one
+// per employee being onboarded. Account number and PAN are never stored.
 const DRAFT_SKIP = ['accountNumber', 'panNumber'] as const
+interface Draft { id: string; form: Partial<typeof form>; step: number; savedAt: string }
 const currentUser = useAppSelector((s) => s.auth.user)
-const draftKey = computed(() => `agam-hrms:onboard-draft:${currentUser.value?.companyCode || ''}:${currentUser.value?.id || ''}`)
+const draftScope = computed(() => `${currentUser.value?.companyCode || ''}:${currentUser.value?.id || ''}`)
+const draftsKey = computed(() => `agam-hrms:onboard-drafts:${draftScope.value}`)
 const blankForm = JSON.stringify(form)
+const draftId = ref<string | null>(null)
 const draftSavedAt = ref<string | null>(null)
 const draftRestored = ref(false)
 const draftFields = () => {
@@ -100,17 +106,43 @@ const draftFields = () => {
   for (const key of DRAFT_SKIP) delete copy[key]
   return copy
 }
+const readDrafts = (): Draft[] => {
+  try {
+    const list: Draft[] = JSON.parse(localStorage.getItem(draftsKey.value) || '[]')
+    // A draft saved before multiple drafts were possible becomes the first one.
+    const legacyKey = `agam-hrms:onboard-draft:${draftScope.value}`
+    const legacy = localStorage.getItem(legacyKey)
+    if (legacy) {
+      const old = JSON.parse(legacy)
+      if (old?.form) list.push({ id: `d${Date.now()}`, form: old.form, step: old.step || 0, savedAt: old.savedAt })
+      localStorage.removeItem(legacyKey)
+      localStorage.setItem(draftsKey.value, JSON.stringify(list))
+    }
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+const drafts = ref<Draft[]>(editing ? [] : readDrafts())
+const writeDrafts = (list: Draft[]) => {
+  drafts.value = list
+  try { localStorage.setItem(draftsKey.value, JSON.stringify(list)) } catch { /* storage full or blocked: drafts are best-effort */ }
+}
 const clearDraft = () => {
-  try { localStorage.removeItem(draftKey.value) } catch { /* storage unavailable */ }
+  if (draftId.value) writeDrafts(drafts.value.filter((d) => d.id !== draftId.value))
+  draftId.value = null
   draftSavedAt.value = null
 }
-const readDraft = (): { form: Partial<typeof form>; step: number; savedAt: string } | null => {
-  try {
-    const raw = localStorage.getItem(draftKey.value)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
+const draftName = (d: Draft) =>
+  [d.form.firstName, d.form.lastName].filter(Boolean).join(' ') || 'Unnamed employee'
+const draftDetail = (d: Draft) =>
+  [d.form.designation, d.form.department].filter(Boolean).join(' · ')
+const draftTime = (d: Draft) => new Date(d.savedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+// With saved drafts, the wizard opens on a list to pick one or start fresh.
+const choosingDraft = ref(drafts.value.length > 0)
+const deleteDraft = (id: string) => {
+  writeDrafts(drafts.value.filter((d) => d.id !== id))
+  if (!drafts.value.length) choosingDraft.value = false
 }
 
 const keepHint = (masked?: string) => (masked ? `Leave blank to keep ${masked}` : 'Leave blank to keep the current value')
@@ -130,7 +162,8 @@ const workflowOptions = computed(() => (workflows.value || []).map((w) => ({ val
 const peopleOptions = computed(() =>
   (employees.value || [])
     .filter((e) => e.isCurrent !== false)
-    .map((e) => ({ value: e.id, label: `${e.firstName} ${e.lastName} — ${e.designation}` })),
+    .map((e) => ({ value: e.id, label: `${e.firstName} ${e.lastName} — ${e.designation}` }))
+    .filter((o) => o.value !== props.employee?.id),
 )
 // Access roles come from HR Administration -> Roles & Permissions.
 // 'General Employee' = self-service only (no module access).
@@ -171,21 +204,27 @@ if (editing) {
 const loginRoleLabel = computed(() => roleOptions.value.find((o) => o.value === form.loginRole)?.label || form.loginRole)
 
 // ---------------------------------------------------------------- steps
-type FieldType = 'text' | 'email' | 'tel' | 'date' | 'number' | 'select'
+type FieldType = 'text' | 'email' | 'tel' | 'date' | 'number' | 'select' | 'search'
 interface Field {
   key: keyof typeof form
   label: string
   type?: FieldType
-  required?: boolean
+  // 'bank': required once any bank detail is filled in (bank details are optional)
+  required?: boolean | 'bank'
   placeholder?: string
   options?: () => { value: string; label: string }[]
   wide?: boolean
   visible?: () => boolean
   validate?: (value: string) => string | null
+  // select: leave out the empty "None" choice
+  noBlank?: boolean
 }
 
-const NEW_STATUSES = ['Active', 'Probation', 'Offer Released', 'Pre-Joining']
-const EDIT_STATUSES = ['Active', 'Confirmed', 'Probation', 'Notice Period', 'Offer Released', 'Pre-Joining', 'Resigned', 'Relieved', 'Terminated', 'Retired', 'Inactive']
+const NEW_STATUSES = ['Active', 'Probation', 'Offer Released']
+const EDIT_STATUSES = ['Active', 'Confirmed', 'Probation', 'Notice Period', 'Offer Released', 'Resigned', 'Relieved', 'Terminated', 'Retired', 'Inactive']
+// A value no longer offered (e.g. an old Pre-Joining status) stays listed for the record that has it.
+const withCurrent = (values: string[], current?: string) => (current && !values.includes(current) ? [...values, current] : values)
+const GENDERS = ['Male', 'Female', 'Prefer not to say']
 const permanentPayload = () =>
   form.permanentSame === 'No'
     ? { line: form.permanentLine.trim(), city: form.permanentCity.trim(), state: form.permanentState.trim(), postalCode: form.permanentPostalCode.trim(), country: form.permanentCountry.trim() }
@@ -228,8 +267,11 @@ const sections: { title: string; fields: Field[] }[][] = [
         { key: 'dateOfBirth', label: 'Date of Birth', type: 'date', required: !editing,
           validate: (v) => (!isRealDate(v) || v < '1900-01-01' ? 'Enter a valid date of birth'
             : v > minimumBirthDate ? 'Employee must be at least 16 years old' : null) },
-        { key: 'gender', label: 'Gender', type: 'select', required: !editing, options: () => opt(['Male', 'Female', 'Non-binary', 'Other', 'Prefer not to say']) },
+        { key: 'gender', label: 'Gender', type: 'select', required: !editing, options: () => opt(withCurrent(GENDERS, props.employee?.gender)) },
         { key: 'maritalStatus', label: 'Marital Status', type: 'select', options: () => opt(['Single', 'Married', 'Divorced', 'Widowed', 'Prefer not to say']) },
+        { key: 'anniversaryDate', label: 'Wedding Anniversary', type: 'date', visible: () => form.maritalStatus === 'Married',
+          validate: (v) => (!isRealDate(v) || v > today ? 'Enter a valid anniversary date'
+            : form.dateOfBirth && v <= form.dateOfBirth ? 'Must be after the date of birth' : null) },
         { key: 'nationality', label: 'Nationality', placeholder: 'e.g. Indian', validate: placeRule },
         { key: 'phone', label: 'Mobile Phone', type: 'tel', required: !editing, placeholder: '+91 98765 43210',
           validate: mobileRule },
@@ -249,7 +291,7 @@ const sections: { title: string; fields: Field[] }[][] = [
     {
       title: 'Permanent address',
       fields: [
-        { key: 'permanentSame', label: 'Same as residential address?', type: 'select', options: () => opt(['Yes', 'No']) },
+        { key: 'permanentSame', label: 'Same as residential address?', type: 'select', noBlank: true, options: () => opt(['Yes', 'No']) },
         { key: 'permanentLine', label: 'Address Line', wide: true, required: true, visible: () => form.permanentSame === 'No', validate: maxLength(500) },
         { key: 'permanentCity', label: 'City', visible: () => form.permanentSame === 'No', validate: placeRule },
         { key: 'permanentState', label: 'State / Province', visible: () => form.permanentSame === 'No', validate: placeRule },
@@ -277,14 +319,14 @@ const sections: { title: string; fields: Field[] }[][] = [
         { key: 'department', label: 'Department', type: 'select', required: true, options: () => departmentOptions.value },
         { key: 'designation', label: 'Designation', required: true, placeholder: 'e.g. Software Engineer', validate: maxLength(100) },
         { key: 'branch', label: 'Branch / Location', type: 'select', required: true, options: () => branchOptions.value },
-        { key: 'grade', label: 'Salary Grade', type: 'select', options: () => gradeOptions.value },
+        { key: 'grade', label: 'Grade', type: 'select', options: () => gradeOptions.value },
         { key: 'employmentType', label: 'Employment Type', type: 'select', required: true, options: () => opt(['Full-time', 'Part-time', 'Contract', 'Intern']) },
       ],
     },
     {
       title: 'Dates & compensation',
       fields: [
-        { key: 'status', label: 'Status', type: 'select', required: true, options: () => opt(editing ? EDIT_STATUSES : NEW_STATUSES) },
+        { key: 'status', label: 'Status', type: 'select', required: true, options: () => opt(editing ? withCurrent(EDIT_STATUSES, props.employee?.status) : NEW_STATUSES) },
         { key: 'joiningDate', label: 'Joining Date', type: 'date', required: true,
           validate: (v) => (!isRealDate(v) || v < '1950-01-01' || v > yearsAfter(today, 1) ? 'Enter a valid joining date'
             : form.dateOfBirth && isRealDate(form.dateOfBirth) && v < yearsAfter(form.dateOfBirth, 14) ? 'Joining date must be after the employee turns 14' : null) },
@@ -303,16 +345,16 @@ const sections: { title: string; fields: Field[] }[][] = [
   ],
   [
     {
-      title: 'Salary account',
+      title: 'Salary account (optional)',
       fields: [
-        { key: 'bankName', label: 'Bank Name', required: !editing, placeholder: 'e.g. HDFC Bank', validate: maxLength(100) },
-        { key: 'accountName', label: 'Account Holder Name', required: !editing, validate: maxLength(100) },
-        { key: 'accountNumber', label: 'Account Number', required: !editing,
+        { key: 'bankName', label: 'Bank Name', required: 'bank', placeholder: 'e.g. HDFC Bank', validate: maxLength(100) },
+        { key: 'accountName', label: 'Account Holder Name', required: 'bank', validate: maxLength(100) },
+        { key: 'accountNumber', label: 'Account Number', required: 'bank',
           placeholder: editing ? keepHint(props.employee?.bankDetails?.accountNumber) : undefined,
           validate: (v) => (!/^\d{6,20}$/.test(v.replace(/[\s-]/g, '')) ? 'Account number must be 6–20 digits' : null) },
-        { key: 'routingCode', label: 'IFSC / Routing Code', required: !editing, placeholder: 'e.g. HDFC0001234',
+        { key: 'routingCode', label: 'IFSC / Routing Code', required: 'bank', placeholder: 'e.g. HDFC0001234',
           validate: (v) => (!/^[A-Za-z0-9]{4,20}$/.test(v.replace(/[\s-]/g, '')) ? 'Enter a valid IFSC or routing code' : null) },
-        { key: 'accountType', label: 'Account Type', type: 'select', required: !editing, options: () => opt(['Savings', 'Checking', 'Current']) },
+        { key: 'accountType', label: 'Account Type', type: 'select', noBlank: true, options: () => opt(['Savings', 'Checking', 'Current']) },
       ],
     },
     {
@@ -329,8 +371,7 @@ const sections: { title: string; fields: Field[] }[][] = [
     {
       title: 'Reporting line (optional)',
       fields: [
-        { key: 'reportingManagerId', label: 'Reporting Manager', type: 'select', options: () => peopleOptions.value },
-        { key: 'teamLeadId', label: 'Team Lead', type: 'select', options: () => peopleOptions.value },
+        { key: 'reportingManagerId', label: 'Reporting to', type: 'search', placeholder: 'Search by name', options: () => peopleOptions.value },
       ],
     },
   ],
@@ -348,6 +389,12 @@ const step = ref(0)
 const errors = reactive<Record<string, string>>({})
 const submitError = ref('')
 
+// New employees: bank details are optional, but a started account must be complete.
+// Edit: blank account number keeps the stored one.
+const bankStarted = () => !!(form.bankName.trim() || form.accountName.trim() || form.accountNumber.trim() || form.routingCode.trim())
+const isRequired = (field: Field) =>
+  field.required === 'bank' ? bankStarted() && !(editing && field.key === 'accountNumber') : !!field.required
+
 const visibleFields = (index: number) =>
   (sections[index] || []).flatMap((s) => s.fields).filter((f) => !f.visible || f.visible())
 
@@ -358,7 +405,7 @@ const validateStep = (index: number): boolean => {
   let ok = true
   for (const field of visibleFields(index)) {
     const value = String(form[field.key] ?? '').trim()
-    const message = field.required && !value ? `${field.label} is required` : value && field.validate ? field.validate(value) : null
+    const message = isRequired(field) && !value ? `${field.label} is required` : value && field.validate ? field.validate(value) : null
     if (message) {
       errors[field.key] = message
       ok = false
@@ -381,7 +428,7 @@ watch(
       if (current[key] === previous[key] || !errors[key]) continue
       const field = fieldByKey[key]
       const value = String(current[key] ?? '').trim()
-      const message = field?.required && !value ? `${field.label} is required` : value && field?.validate ? field.validate(value) : null
+      const message = field && isRequired(field) && !value ? `${field.label} is required` : value && field?.validate ? field.validate(value) : null
       if (message) errors[key] = message
       else delete errors[key]
     }
@@ -393,32 +440,38 @@ const next = () => {
   step.value = Math.min(step.value + 1, steps.length - 1)
 }
 const back = () => (step.value = Math.max(step.value - 1, 0))
-// Restore a saved draft, then keep saving as the HR user types.
-if (!editing) {
-  const draft = readDraft()
-  if (draft?.form) {
-    for (const key of DRAFT_SKIP) delete (draft.form as Record<string, unknown>)[key]
-    Object.assign(form, draft.form)
-    step.value = Math.min(Math.max(Number(draft.step) || 0, 0), steps.length - 1)
-    draftSavedAt.value = draft.savedAt
-    draftRestored.value = true
+// Keep saving the open draft as the HR user types.
+const openDraft = (d: Draft | null) => {
+  Object.assign(form, JSON.parse(blankForm))
+  for (const key of Object.keys(errors)) delete errors[key]
+  draftId.value = d?.id ?? null
+  draftSavedAt.value = d?.savedAt ?? null
+  draftRestored.value = !!d
+  step.value = 0
+  if (d?.form) {
+    const saved = { ...d.form } as Record<string, unknown>
+    for (const key of DRAFT_SKIP) delete saved[key]
+    delete saved.teamLeadId
+    Object.assign(form, saved)
+    step.value = Math.min(Math.max(Number(d.step) || 0, 0), steps.length - 1)
   }
+  choosingDraft.value = false
+}
+if (!editing) {
   watch([() => ({ ...form }), step], () => {
-    if (result.value) return
+    if (result.value || choosingDraft.value) return
     if (JSON.stringify(form) === blankForm && step.value === 0) return clearDraft()
     const savedAt = new Date().toISOString()
-    try {
-      localStorage.setItem(draftKey.value, JSON.stringify({ form: draftFields(), step: step.value, savedAt }))
-      draftSavedAt.value = savedAt
-    } catch { /* storage full or blocked: drafts are best-effort */ }
+    draftId.value ??= `d${Date.now()}`
+    const entry: Draft = { id: draftId.value, form: draftFields() as Partial<typeof form>, step: step.value, savedAt }
+    const others = readDrafts().filter((d) => d.id !== entry.id)
+    writeDrafts([entry, ...others])
+    draftSavedAt.value = savedAt
   })
 }
 const discardDraft = () => {
   clearDraft()
-  Object.assign(form, JSON.parse(blankForm))
-  for (const key of Object.keys(errors)) delete errors[key]
-  step.value = 0
-  draftRestored.value = false
+  openDraft(null)
 }
 const savedTime = computed(() =>
   draftSavedAt.value ? new Date(draftSavedAt.value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
@@ -490,7 +543,8 @@ const submit = async () => {
   const payload = {
     firstName: form.firstName.trim(), middleName: form.middleName.trim(), lastName: form.lastName.trim(),
     dateOfBirth: form.dateOfBirth, gender: form.gender, nationality: form.nationality.trim(),
-    maritalStatus: form.maritalStatus, personalEmail: form.personalEmail.trim(), phone: form.phone.trim(),
+    maritalStatus: form.maritalStatus, anniversaryDate: form.maritalStatus === 'Married' ? form.anniversaryDate : '',
+    personalEmail: form.personalEmail.trim(), phone: form.phone.trim(),
     address: form.address.trim(), city: form.city.trim(), state: form.state.trim(), postalCode: form.postalCode.trim(),
     country: form.country.trim(), permanentAddress: permanentPayload(), noticePeriodDays: noticePayload(),
     emergencyContact: form.emergencyName ? { name: form.emergencyName, relation: form.emergencyRelation, phone: form.emergencyPhone } : undefined,
@@ -498,10 +552,12 @@ const submit = async () => {
     grade: form.grade, employmentType: form.employmentType, status: form.status, joiningDate: form.joiningDate,
     probationEndDate: form.status === 'Probation' ? form.probationEndDate : '', salary: Number(form.salary),
     shift: form.shift, approvalWorkflow: form.approvalWorkflow,
-    bankDetails: { bankName: form.bankName, accountName: form.accountName, accountNumber: form.accountNumber,
-                   routingCode: form.routingCode, accountType: form.accountType },
+    bankDetails: bankStarted()
+      ? { bankName: form.bankName, accountName: form.accountName, accountNumber: form.accountNumber,
+          routingCode: form.routingCode, accountType: form.accountType }
+      : undefined,
     panNumber: form.panNumber.toUpperCase(), uanNumber: form.uanNumber,
-    reportingManagerId: form.reportingManagerId, teamLeadId: form.teamLeadId,
+    reportingManagerId: form.reportingManagerId,
     createLogin: form.createLogin,
     // Roles from Roles & Permissions are sent by id; the built-in options by name.
     ...(/^\d+$/.test(form.loginRole) ? { loginRoleId: form.loginRole } : { loginRole: form.loginRole }),
@@ -547,7 +603,8 @@ const saveChanges = async () => {
   const updates: Record<string, unknown> = {
     firstName: form.firstName.trim(), middleName: form.middleName.trim(), lastName: form.lastName.trim(),
     dateOfBirth: form.dateOfBirth, gender: form.gender, nationality: form.nationality.trim(),
-    maritalStatus: form.maritalStatus, personalEmail: form.personalEmail.trim(), phone: form.phone.trim(),
+    maritalStatus: form.maritalStatus, anniversaryDate: form.maritalStatus === 'Married' ? form.anniversaryDate : '',
+    personalEmail: form.personalEmail.trim(), phone: form.phone.trim(),
     address: form.address.trim(), city: form.city.trim(), state: form.state.trim(), postalCode: form.postalCode.trim(),
     country: form.country.trim(), permanentAddress: permanentPayload(), noticePeriodDays: noticePayload(),
     emergencyContact: { name: form.emergencyName.trim(), relation: form.emergencyRelation.trim(), phone: form.emergencyPhone.trim() },
@@ -555,7 +612,7 @@ const saveChanges = async () => {
     grade: form.grade, employmentType: form.employmentType, status: form.status, joiningDate: form.joiningDate,
     probationEndDate: form.status === 'Probation' ? form.probationEndDate : '',
     shift: form.shift, approvalWorkflow: form.approvalWorkflow, uanNumber: form.uanNumber,
-    reportingManagerId: form.reportingManagerId, teamLeadId: form.teamLeadId,
+    reportingManagerId: form.reportingManagerId,
   }
   if (String(form.salary).trim()) updates.salary = Number(form.salary)
   if (form.panNumber.trim()) updates.panNumber = form.panNumber.trim().toUpperCase()
@@ -604,7 +661,7 @@ const displayValue = (field: Field) => {
   if (!raw && editing && field.key === 'accountNumber') return props.employee?.bankDetails?.accountNumber || '—'
   if (!raw && editing && field.key === 'panNumber') return props.employee?.panNumber || '—'
   if (!raw) return '—'
-  if (field.key === 'reportingManagerId' || field.key === 'teamLeadId') return nameOf(raw)
+  if (field.key === 'reportingManagerId') return nameOf(raw)
   if (field.key === 'accountNumber') return `•••• ${raw.slice(-4)}`
   if (field.key === 'salary') return Number(raw).toLocaleString()
   return raw
@@ -621,7 +678,7 @@ const displayValue = (field: Field) => {
             {{ editing ? `Edit ${props.employee?.firstName} ${props.employee?.lastName}` : 'Onboard New Employee' }}
           </h2>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {{ result ? 'Employee created' : `Step ${step + 1} of ${steps.length} — ${steps[step]?.title}` }}
+            {{ result ? 'Employee created' : choosingDraft ? 'Continue a saved draft or start a new employee' : `Step ${step + 1} of ${steps.length} — ${steps[step]?.title}` }}
           </p>
         </div>
         <button class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800" @click="emit('close')">
@@ -630,7 +687,7 @@ const displayValue = (field: Field) => {
       </div>
 
       <!-- Stepper -->
-      <div v-if="!result" class="px-6 md:px-8 pt-4">
+      <div v-if="!result && !choosingDraft" class="px-6 md:px-8 pt-4">
         <!-- Phones: a compact progress bar (the header already names the step) -->
         <div class="sm:hidden flex gap-1" aria-hidden="true" data-mobile-steps>
           <span
@@ -661,18 +718,46 @@ const displayValue = (field: Field) => {
           class="mt-3 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-300"
         >
           <span>
-            Continuing your saved draft. For security, the bank account number, PAN and attached files aren't saved, so please re-enter them.
+            Continuing the draft for {{ [form.firstName, form.lastName].filter(Boolean).join(' ') || 'an unnamed employee' }}. For security, the bank account number, PAN and attached files aren't saved, so please re-enter them.
           </span>
           <button class="font-semibold underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-100" @click="discardDraft">
-            Discard draft &amp; start over
+            Discard this draft &amp; start over
           </button>
         </div>
       </div>
 
       <!-- Body -->
       <div class="flex-1 overflow-y-auto px-6 md:px-8 py-5">
+        <!-- Saved drafts -->
+        <div v-if="choosingDraft && !result" class="space-y-4" data-drafts>
+          <p class="text-sm text-slate-500">You have {{ drafts.length }} saved draft{{ drafts.length === 1 ? '' : 's' }}. Continue one, or start a new employee.</p>
+          <ul class="divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <li v-for="d in drafts" :key="d.id" class="flex flex-wrap items-center gap-3 px-4 py-3" data-draft>
+              <User class="w-4 h-4 text-slate-400 shrink-0" />
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ draftName(d) }}</p>
+                <p class="text-xs text-slate-500 truncate">
+                  <span v-if="draftDetail(d)">{{ draftDetail(d) }} · </span>Step {{ (d.step || 0) + 1 }} of {{ steps.length }} · saved {{ draftTime(d) }}
+                </p>
+              </div>
+              <button class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30" @click="deleteDraft(d.id)">
+                <Trash2 class="w-4 h-4 inline -mt-0.5" /> Delete
+              </button>
+              <button class="px-4 py-1.5 rounded-lg bg-[#1989d9] hover:bg-[#0e6db3] text-white text-xs font-semibold" data-continue @click="openDraft(d)">
+                Continue
+              </button>
+            </li>
+          </ul>
+          <button
+            class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            data-new-draft @click="openDraft(null)"
+          >
+            <ArrowRight class="w-4 h-4" /> Start a new employee
+          </button>
+        </div>
+
         <!-- Result -->
-        <div v-if="result" class="text-center space-y-4 py-6">
+        <div v-else-if="result" class="text-center space-y-4 py-6">
           <CheckCircle2 class="w-12 h-12 text-emerald-600 mx-auto" />
           <div>
             <p class="text-lg font-bold text-slate-900 dark:text-white">{{ result.employee.firstName }} {{ result.employee.lastName }} has been added</p>
@@ -715,14 +800,19 @@ const displayValue = (field: Field) => {
               <template v-for="field in section.fields" :key="field.key">
                 <div v-if="!field.visible || field.visible()" class="flex flex-col gap-1.5" :class="field.wide ? 'md:col-span-3' : ''">
                   <label :for="field.key" class="text-sm font-medium text-slate-700 dark:text-slate-200">
-                    {{ field.label }} <span v-if="field.required" class="text-rose-500">*</span>
+                    {{ field.label }} <span v-if="isRequired(field)" class="text-rose-500">*</span>
                   </label>
                   <select
                     v-if="field.type === 'select'" :id="field.key" v-model="(form[field.key] as string)" :class="inputClass(field.key)"
                   >
-                    <option value="">{{ field.required ? 'Select…' : 'None' }}</option>
+                    <option v-if="!field.noBlank" value="">{{ isRequired(field) ? 'Select…' : 'None' }}</option>
                     <option v-for="o in field.options?.() || []" :key="o.value" :value="o.value">{{ o.label }}</option>
                   </select>
+                  <SearchSelect
+                    v-else-if="field.type === 'search'" :id="field.key" v-model="(form[field.key] as string)"
+                    :options="(field.options?.() || []).map((o) => ({ value: o.value, label: o.label.split(' — ')[0] || o.label, hint: o.label.split(' — ')[1] }))"
+                    :placeholder="field.placeholder" :invalid="!!errors[field.key]"
+                  />
                   <input
                     v-else :id="field.key" v-model="(form[field.key] as string)" :type="field.type || 'text'"
                     :placeholder="field.placeholder" :class="inputClass(field.key)"
@@ -847,6 +937,9 @@ const displayValue = (field: Field) => {
           <button class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold" @click="emit('close')">Close</button>
           <button class="px-5 py-2.5 rounded-xl bg-[#1989d9] text-white text-xs font-semibold" @click="viewProfile">View profile</button>
         </template>
+        <template v-else-if="choosingDraft">
+          <button class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold" @click="emit('close')">Close</button>
+        </template>
         <template v-else>
           <button
             class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 disabled:opacity-40"
@@ -856,7 +949,7 @@ const displayValue = (field: Field) => {
           </button>
           <div class="flex items-center gap-2">
             <span v-if="!editing && draftSavedAt" class="hidden sm:inline text-[11px] text-slate-400 mr-1">
-              Draft saved {{ savedTime }} — you can close and continue later
+              Draft saved {{ savedTime }} — you can close and continue later, or onboard someone else meanwhile
             </span>
             <button
               v-if="steps[step]?.optional" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"

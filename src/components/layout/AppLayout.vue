@@ -3,10 +3,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import {
   LayoutDashboard,
-  ShieldCheck,
   Users,
-  UserCheck,
-  ListTodo,
   FolderKanban,
   Clock,
   CalendarCheck,
@@ -22,9 +19,14 @@ import {
   BarChart3,
   Megaphone,
   IdCard,
+  Network,
+  SlidersHorizontal,
+  ChevronDown,
+  DoorOpen,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
+import StatusMenu from '@/components/layout/StatusMenu.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import AppLogo from '@/components/common/AppLogo.vue'
 import ZohoAuthLogo from '@/components/common/ZohoAuthLogo.vue'
@@ -54,54 +56,54 @@ const can = (module: string, action: 'view' = 'view') =>
 
 // Menu visibility follows HR Administration -> Roles & Permissions (the
 // "Read" column), sent by the backend and refreshed without re-login.
-// Own attendance, leave and self-service only need an employee profile.
-const navSections = computed(() => {
+// Own attendance, leave, WFH and resignation only need an employee profile
+// (and the Employee Self-Service row in Roles & Permissions).
+// Odoo-style: a short list of apps; related pages sit in an expandable group.
+interface NavLink { name: string; path: string; icon: unknown }
+interface NavEntry extends Partial<NavLink> { name: string; icon: unknown; children?: NavLink[] }
+const payrollOn = computed(() => authUser.value?.features?.payroll === true)
+const navEntries = computed<NavEntry[]>(() => {
   const hasEmployeeProfile = !!authUser.value?.employeeId
+  const myProfile = `/employees/${authUser.value?.employeeId}`
+  const selfService = hasEmployeeProfile && can('self_service')
+  const keep = <T,>(list: (T | false)[]) => list.filter(Boolean) as T[]
 
-  const sections = [
+  const entries: NavEntry[] = [
+    { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     {
-      title: 'Overview',
-      items: [
-        { name: 'Dashboard', path: '/', icon: LayoutDashboard },
-      ],
+      // Everything about people and their own requests sits under Employees.
+      name: 'Employees', icon: Users,
+      children: keep<NavLink>([
+        can('employees') && { name: 'Onboarding', path: '/employees', icon: Users },
+        hasEmployeeProfile && { name: 'My Profile', path: myProfile, icon: IdCard },
+        { name: 'Org Chart', path: '/org-chart', icon: Network },
+        (can('attendance') || selfService) && { name: 'Attendance & Shifts', path: '/attendance', icon: Clock },
+        (can('leaves') || selfService) && { name: 'Leave Management', path: '/leaves', icon: CalendarCheck },
+        selfService && { name: 'Resignation', path: '/resignation', icon: DoorOpen },
+      ]),
     },
-    {
-      title: 'Release 1 • Core HRMS',
-      badge: 'Active',
-      items: [
-        { name: 'HR Administration', path: '/admin', icon: ShieldCheck, permission: 'admin' },
-        { name: 'Onboarding', path: '/employees', icon: Users, permission: 'employees' },
-        { name: 'Attendance & Shifts', path: '/attendance', icon: Clock, permission: 'attendance', selfService: true },
-        { name: 'Leave Management', path: '/leaves', icon: CalendarCheck, permission: 'leaves', selfService: true },
-        { name: 'Payroll & Tax', path: '/payroll', icon: Banknote, permission: 'payroll' },
-        { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck, selfService: true },
-        // Everyone opens their own 360° profile; HR also reaches others' from Onboarding.
-        { name: 'My Profile', path: `/employees/${authUser.value?.employeeId}`, icon: IdCard, profileOnly: true },
-        { name: 'Announcements', path: '/updates', icon: Megaphone, everyone: true },
-        { name: 'Reports', path: '/reports', icon: BarChart3, permission: 'attendance', team: true },
-        // My Tasks only needs an employee profile; Self-Service follows its row in Roles & Permissions.
-        { name: 'My Tasks', path: '/todos', icon: ListTodo, profileOnly: true },
-        { name: 'Projects', path: '/projects', icon: FolderKanban, permission: 'projects' },
-      ].filter((item) =>
-        ('selfService' in item && item.selfService && hasEmployeeProfile && can('self_service')) ||
-        ('profileOnly' in item && hasEmployeeProfile) ||
-        'everyone' in item ||
-        ('team' in item && authUser.value?.managesTeam) ||
-        (item.permission ? can(item.permission) : false)),
-    },
-    // {
-    //   title: 'Work',
-    //   items: [
-    //     // Employees: one "My Tasks" screen (todos + their project tasks). Roles with
-    //     // Projects & Tasks access also get the Projects page to manage projects.
-    //     { name: 'My Tasks', path: '/todos', icon: ListTodo, selfService: true },
-    //     { name: 'Projects', path: '/projects', icon: FolderKanban, permission: 'projects' },
-    //   ].filter((item) => (item.selfService && hasEmployeeProfile) || (item.permission ? can(item.permission) : false)),
-    // },
+    ...keep<NavEntry>([
+      // Settings › General › Payroll module.
+      payrollOn.value && can('payroll') && { name: 'Payroll & Tax', path: '/payroll', icon: Banknote },
+      // One menu for My Tasks and Projects (tabs on the page).
+      (hasEmployeeProfile || can('projects')) && { name: 'Projects & Tasks', path: hasEmployeeProfile ? '/todos' : '/projects', icon: FolderKanban },
+      { name: 'Announcements', path: '/updates', icon: Megaphone },
+      (can('attendance') || !!authUser.value?.managesTeam) && { name: 'Reports', path: '/reports', icon: BarChart3 },
+      // HR Administration lives inside Settings.
+      can('admin') && { name: 'Settings', path: '/settings', icon: SlidersHorizontal },
+    ]),
   ]
-
-  return sections.filter((section) => section.items.length > 0)
+  // A group with one page shows as that page; an empty group is dropped.
+  return entries.flatMap((e) =>
+    !e.children ? [e] : e.children.length === 0 ? [] : e.children.length === 1 ? [e.children[0] as NavEntry] : [e])
 })
+// Every page link, for the icon-only sidebar.
+const navLinks = computed(() => navEntries.value.flatMap((e) => (e.children ? e.children : [e as NavLink])))
+
+const openGroups = ref<Record<string, boolean>>({})
+const groupActive = (e: NavEntry) => !!e.children?.some((c) => isActive(c.path))
+const groupOpen = (e: NavEntry) => openGroups.value[e.name] ?? groupActive(e)
+const toggleGroup = (e: NavEntry) => (openGroups.value = { ...openGroups.value, [e.name]: !groupOpen(e) })
 
 const isActive = (path: string) => {
   if (!route || !route.path) return false
@@ -109,6 +111,10 @@ const isActive = (path: string) => {
   // Your own profile highlights "My Profile", not the Onboarding list.
   const myProfile = `/employees/${authUser.value?.employeeId}`
   if (route.path === myProfile) return path === myProfile
+  // Projects & Tasks covers both /todos and /projects.
+  if (path === '/todos' || path === '/projects') return route.path.startsWith('/todos') || route.path.startsWith('/projects')
+  // HR Administration (/admin) is a part of Settings.
+  if (path === '/settings' && route.path.startsWith('/admin')) return true
   return route.path.startsWith(path)
 }
 
@@ -168,50 +174,65 @@ const handleLogout = () => {
       </div>
 
       <!-- Navigation Sections -->
-      <nav class="flex-1 px-3 py-4 space-y-5 overflow-y-auto custom-scrollbar">
-        <div v-for="section in navSections" :key="section.title" class="space-y-1">
-          <!-- Section Title (Only when expanded) -->
-          <!-- <div
-            v-if="!isCollapsed"
-            class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center justify-between"
-          >
-            <span>{{ section.title }}</span>
-            <span
-              v-if="section.badge"
-              :class="[
-                'text-[9px] px-1.5 py-0.2 rounded font-semibold',
-                section.badge === 'Active'
-                  ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#1989d9] dark:text-[#38a5e4] border border-[#1989d9]/20'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
-              ]"
-            >
-              {{ section.badge }}
-            </span>
-          </div> -->
-
-          <!-- Section Divider (When collapsed) -->
-          <!-- <div v-else class="my-2 border-t border-slate-100 dark:border-slate-800/80"></div> -->
-
-          <!-- Navigation Items -->
+      <nav class="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto custom-scrollbar" data-sidebar-nav>
+        <!-- Icon-only sidebar: every page as an icon -->
+        <template v-if="isCollapsed">
           <RouterLink
-            v-for="item in section.items"
-            :key="item.path"
-            :to="item.path"
-            :title="isCollapsed ? item.name : undefined"
+            v-for="item in navLinks" :key="item.path" :to="item.path" :title="item.name"
             :class="[
-              'flex items-center rounded-xl text-xs font-medium transition-all duration-150',
-              isCollapsed
-                ? 'justify-center p-3 w-11 h-11 mx-auto'
-                : 'gap-3 px-3 py-2.5',
+              'flex items-center justify-center p-3 w-11 h-11 mx-auto rounded-xl transition-all duration-150',
               isActive(item.path)
-                ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold border-l-2 border-[#1989d9] shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
+                ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4]'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
             ]"
           >
             <component :is="item.icon" class="w-4 h-4 shrink-0" />
-            <span v-if="!isCollapsed" class="truncate">{{ item.name }}</span>
           </RouterLink>
-        </div>
+        </template>
+
+        <!-- Full sidebar: apps, with related pages in expandable groups -->
+        <template v-else>
+          <template v-for="entry in navEntries" :key="entry.name">
+            <div v-if="entry.children" data-nav-group>
+              <button
+                type="button" :aria-expanded="groupOpen(entry)" @click="toggleGroup(entry)"
+                :class="[
+                  'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer',
+                  groupActive(entry) ? 'text-[#0e6db3] dark:text-[#38a5e4] font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
+                ]"
+              >
+                <component :is="entry.icon" class="w-4 h-4 shrink-0" />
+                <span class="flex-1 text-left truncate">{{ entry.name }}</span>
+                <ChevronDown class="w-3.5 h-3.5 shrink-0 transition-transform" :class="groupOpen(entry) ? 'rotate-180' : ''" />
+              </button>
+              <div v-show="groupOpen(entry)" class="ml-5 pl-2 border-l border-slate-200 dark:border-slate-800 space-y-0.5 py-0.5">
+                <RouterLink
+                  v-for="child in entry.children" :key="child.path" :to="child.path"
+                  :class="[
+                    'block px-3 py-2 rounded-lg text-xs transition-colors truncate',
+                    isActive(child.path)
+                      ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
+                  ]"
+                >
+                  {{ child.name }}
+                </RouterLink>
+              </div>
+            </div>
+            <RouterLink
+              v-else :to="entry.path!"
+              :class="[
+                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors',
+                isActive(entry.path!)
+                  ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
+              ]"
+            >
+              <component :is="entry.icon" class="w-4 h-4 shrink-0" />
+              <span class="truncate">{{ entry.name }}</span>
+            </RouterLink>
+          </template>
+        </template>
       </nav>
 
       <!-- User Profile Card in Sidebar -->
@@ -301,25 +322,35 @@ const handleLogout = () => {
       v-if="mobileMenuOpen"
       class="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 space-y-4 max-h-[75vh] overflow-y-auto"
     >
-      <div v-for="section in navSections" :key="section.title" class="space-y-1">
-        <!-- <p class="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 px-2">
-          {{ section.title }}
-        </p> -->
-        <RouterLink
-          v-for="item in section.items"
-          :key="item.path"
-          :to="item.path"
-          @click="mobileMenuOpen = false"
-          :class="[
-            'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium',
-            isActive(item.path)
-              ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold'
-              : 'text-slate-600 dark:text-slate-300'
-          ]"
-        >
-          <component :is="item.icon" class="w-4 h-4" />
-          <span>{{ item.name }}</span>
-        </RouterLink>
+      <div class="space-y-0.5">
+        <template v-for="entry in navEntries" :key="entry.name">
+          <template v-if="entry.children">
+            <p class="flex items-center gap-3 px-3 pt-2 pb-1 text-xs font-semibold text-slate-400">
+              <component :is="entry.icon" class="w-4 h-4" /> {{ entry.name }}
+            </p>
+            <RouterLink
+              v-for="child in entry.children" :key="child.path" :to="child.path" @click="mobileMenuOpen = false"
+              :class="[
+                'block ml-5 pl-5 pr-3 py-2 rounded-lg text-xs border-l border-slate-200 dark:border-slate-800',
+                isActive(child.path) ? 'bg-[#1989d9]/10 text-[#0e6db3] dark:text-[#38a5e4] font-semibold' : 'text-slate-600 dark:text-slate-300'
+              ]"
+            >
+              {{ child.name }}
+            </RouterLink>
+          </template>
+          <RouterLink
+            v-else :to="entry.path!" @click="mobileMenuOpen = false"
+            :class="[
+              'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium',
+              isActive(entry.path!)
+                ? 'bg-[#1989d9]/10 dark:bg-[#1989d9]/20 text-[#0e6db3] dark:text-[#38a5e4] font-semibold'
+                : 'text-slate-600 dark:text-slate-300'
+            ]"
+          >
+            <component :is="entry.icon" class="w-4 h-4" />
+            <span>{{ entry.name }}</span>
+          </RouterLink>
+        </template>
       </div>
 
       <div class="pt-3 border-t border-slate-200 dark:border-slate-800">
@@ -340,6 +371,7 @@ const handleLogout = () => {
         <div class="flex-1"></div>
 
         <div class="flex items-center gap-3">
+          <StatusMenu />
           <ThemeToggle />
           <div class="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
           <RefreshButton compact label="Refresh this page" />

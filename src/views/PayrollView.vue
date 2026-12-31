@@ -26,6 +26,8 @@ import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
 import type { Payslip, Employee } from '@/types/hrms'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Access from Roles & Permissions: Payroll & Tax row.
 const { can } = usePermissions()
@@ -121,6 +123,9 @@ const handlePrint = () => {
 }
 
 const formatCurrency = (val: number) => formatMoney(val)
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(payslips, 15)
 </script>
 
 <template>
@@ -252,7 +257,7 @@ const formatCurrency = (val: number) => formatMoney(val)
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
             <tr
-              v-for="slip in payslips"
+              v-for="slip in pageItems"
               :key="slip.id"
               class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
             >
@@ -340,6 +345,7 @@ const formatCurrency = (val: number) => formatMoney(val)
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
     </div>
 
     <!-- Modal 1: Inspect Salary Statement Voucher -->

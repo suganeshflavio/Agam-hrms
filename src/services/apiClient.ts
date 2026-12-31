@@ -125,6 +125,8 @@ const isRepeatable = (method: string, fullPath: string) =>
 // the batch call itself fails, the reads are sent one by one as before.
 const BATCH_WINDOW_MS = 10
 const MAX_BATCH = 20
+// The server batches only these reads (see BatchController::ALLOWED_PATH); others go directly.
+const BATCHABLE = /^\/(app|notifications|me)(\/|\?|$)/
 let batchingEnabled = true
 let batchQueue: { path: string; resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = []
 let batchTimer: ReturnType<typeof setTimeout> | null = null
@@ -196,7 +198,7 @@ export async function apiRequest<T = any>(path: string, options: RequestOptions 
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
   })
   const fullPath = `${path}${params.toString() ? `?${params}` : ''}`
-  if (method === 'GET' && auth && body === undefined && batchingEnabled) return enqueueRead(fullPath) as Promise<T>
+  if (method === 'GET' && auth && body === undefined && batchingEnabled && BATCHABLE.test(fullPath)) return enqueueRead(fullPath) as Promise<T>
   return sendRequest<T>(fullPath, method, body, auth)
 }
 

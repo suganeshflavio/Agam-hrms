@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   Building,
   MapPin,
@@ -22,7 +23,8 @@ import {
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
-import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Employee, Department } from '@/types/hrms'
+import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Employee, Department, LeaveTypePolicy } from '@/types/hrms'
+import SearchSelect from '@/components/forms/SearchSelect.vue'
 import type { ApiError } from '@/services/apiClient'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
@@ -32,7 +34,11 @@ import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
 import PoliciesPanel from '@/components/updates/PoliciesPanel.vue'
 import { refreshSession } from '@/services/sessionSync'
 
-const activeTab = ref<'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments' | 'announcements'>('company')
+type AdminSection = 'company' | 'branches' | 'grades' | 'roles' | 'workflows' | 'departments' | 'announcements'
+// Shown inside Settings: the section comes from the Settings menu, which replaces the header and tabs here.
+const props = defineProps<{ section?: AdminSection }>()
+const activeTab = ref<AdminSection>(props.section || 'company')
+watch(() => props.section, (section) => { if (section) activeTab.value = section })
 
 // Access from Roles & Permissions: HR Administration row
 // (Read = view, Write = add/edit, Delete = remove).
@@ -43,6 +49,11 @@ const canDeleteAdmin = computed(() => can('admin', 'delete'))
 
 const { data: company } = useApiQuery<CompanyInfo>(hrmsApi.endpoints.getCompany)
 const { formatMoney } = useMoney()
+// Leave workflows can apply to chosen leave types (none chosen = all).
+const { data: leavePolicies } = useApiQuery<LeaveTypePolicy[]>(hrmsApi.endpoints.getLeavePolicies)
+const leaveTypeOptions = computed(() => (leavePolicies.value || []).map((p) => ({ value: p.id, label: p.name })))
+const leaveTypeNames = (ids?: string[]) =>
+  ids?.length ? ids.map((id) => leavePolicies.value?.find((p) => p.id === id)?.name).filter(Boolean).join(', ') : 'All leave types'
 const { data: branches } = useApiQuery<Branch[]>(hrmsApi.endpoints.getBranches)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
 const { data: roles } = useApiQuery<RolePermission[]>(hrmsApi.endpoints.getRoles)
@@ -108,22 +119,23 @@ const saveCompany = async () => {
 // ---- Approval workflows (create / rename / activate / delete)
 const workflowModules = ['Leave', 'WFH', 'Expense', 'Promotion', 'Resignation', 'Requisition'] as const
 const isWorkflowModalOpen = ref(false)
-const wfForm = ref({ id: '', name: '', module: 'Leave' as ApprovalWorkflow['module'], status: 'Active' as ApprovalWorkflow['status'], firstApprover: 'Reporting Manager' })
+const wfForm = ref({ id: '', name: '', module: 'Leave' as ApprovalWorkflow['module'], status: 'Active' as ApprovalWorkflow['status'], firstApprover: 'Reporting Manager', leaveTypeIds: [] as string[] })
 const wfError = ref('')
 const openWorkflowModal = (wf?: ApprovalWorkflow) => {
   wfError.value = ''
   wfForm.value = wf
-    ? { id: wf.id, name: wf.workflowName, module: wf.module, status: wf.status, firstApprover: '' }
-    : { id: '', name: '', module: 'Leave', status: 'Active', firstApprover: 'Reporting Manager' }
+    ? { id: wf.id, name: wf.workflowName, module: wf.module, status: wf.status, firstApprover: '', leaveTypeIds: [...(wf.leaveTypeIds || [])] }
+    : { id: '', name: '', module: 'Leave', status: 'Active', firstApprover: 'Reporting Manager', leaveTypeIds: [] }
   isWorkflowModalOpen.value = true
 }
 const saveWorkflow = async () => {
   const f = wfForm.value
   if (!f.name.trim()) return (wfError.value = 'Workflow name is required')
+  const leaveTypes = f.module === 'Leave' ? f.leaveTypeIds : []
   const { error } = f.id
-    ? await updateWorkflow({ id: f.id, updates: { workflowName: f.name.trim(), module: f.module, status: f.status } })
+    ? await updateWorkflow({ id: f.id, updates: { workflowName: f.name.trim(), module: f.module, status: f.status, leaveTypeIds: leaveTypes } })
     : await addWorkflow({
-        workflowName: f.name.trim(), module: f.module, status: f.status,
+        workflowName: f.name.trim(), module: f.module, status: f.status, leaveTypeIds: leaveTypes,
         levels: [{ level: 1, approverRole: f.firstApprover, description: `${f.firstApprover} verification and sign-off` }],
       })
   if (error) return (wfError.value = (error as ApiError).data || 'Could not save the workflow')
@@ -156,21 +168,20 @@ const removeWorkflow = (wf: ApprovalWorkflow) => {
 
 // ---- Salary grades (create / edit / delete)
 const isGradeModalOpen = ref(false)
-const gradeForm = ref({ id: '', name: '', level: 1, minSalary: 0, maxSalary: 0, benefits: '' })
+const gradeForm = ref({ id: '', name: '', level: 1, benefits: '' })
 const gradeFormError = ref('')
 const openGradeModal = (grade?: Grade) => {
   gradeFormError.value = ''
   gradeForm.value = grade
-    ? { id: grade.id, name: grade.name, level: grade.level, minSalary: grade.minSalary, maxSalary: grade.maxSalary, benefits: grade.benefits.join(', ') }
-    : { id: '', name: '', level: (grades.value?.length ?? 0) + 1, minSalary: 0, maxSalary: 0, benefits: '' }
+    ? { id: grade.id, name: grade.name, level: grade.level, benefits: grade.benefits.join(', ') }
+    : { id: '', name: '', level: (grades.value?.length ?? 0) + 1, benefits: '' }
   isGradeModalOpen.value = true
 }
 const saveGrade = async () => {
   const f = gradeForm.value
   if (!f.name.trim()) return (gradeFormError.value = 'Grade name is required')
-  if (Number(f.maxSalary) < Number(f.minSalary)) return (gradeFormError.value = 'Maximum salary must be at least the minimum')
   const body = {
-    name: f.name.trim(), level: Number(f.level), minSalary: Number(f.minSalary), maxSalary: Number(f.maxSalary),
+    name: f.name.trim(), level: Number(f.level),
     benefits: f.benefits.split(',').map((b) => b.trim()).filter(Boolean),
   }
   const { error } = f.id ? await updateGrade({ id: f.id, updates: body }) : await addGrade(body)
@@ -180,12 +191,12 @@ const saveGrade = async () => {
 }
 const removeGrade = (grade: Grade) => {
   ask({
-    title: 'Delete salary grade?',
-    message: `Delete salary grade "${grade.name}"?`,
+    title: 'Delete grade?',
+    message: `Delete grade "${grade.name}"?`,
     confirmLabel: 'Delete grade',
     loadingLabel: 'Deleting…',
     tone: 'danger',
-    fallbackError: 'Could not delete the salary grade',
+    fallbackError: 'Could not delete the grade',
     onConfirm: async () => {
       const res = await deleteGrade(grade.id)
       if (!res.error) showRoleFeedback(`Salary grade "${grade.name}" deleted`)
@@ -454,13 +465,16 @@ const handleCreateRole = async () => {
 <template>
   <div class="space-y-6 max-w-7xl mx-auto">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div v-if="!section" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
+        <p class="text-[11px] font-semibold text-slate-400">
+          <RouterLink to="/settings" class="hover:text-[#1989d9]">Settings</RouterLink> › HR Administration
+        </p>
         <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
           HR Administration
         </h1>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Company profile, global branches, designations, salary grades, security roles, and approval workflows
+          Company profile, global branches, designations, grades, security roles, and approval workflows
         </p>
       </div>
 
@@ -493,12 +507,12 @@ const handleCreateRole = async () => {
     </div>
 
     <!-- Navigation Tabs -->
-    <div class="scroll-row items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div v-if="!section" class="scroll-row items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
       <button
         v-for="t in [
           { id: 'company', label: 'Company Profile', icon: Building },
           { id: 'branches', label: 'Branches & Locations', icon: MapPin },
-          { id: 'grades', label: 'Salary Grades', icon: Award },
+          { id: 'grades', label: 'Grades', icon: Award },
           { id: 'roles', label: 'Roles & Permissions', icon: ShieldCheck },
           { id: 'workflows', label: 'Approval Workflows', icon: GitBranch },
           { id: 'departments', label: 'Departments', icon: Network },
@@ -647,7 +661,7 @@ const handleCreateRole = async () => {
     <!-- 3. Grades Tab -->
     <div v-if="activeTab === 'grades'" class="space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-bold text-slate-900 dark:text-white">Salary Grades & Bands</h2>
+        <h2 class="text-base font-bold text-slate-900 dark:text-white">Grades</h2>
         <button
           v-if="canCreateAdmin"
           @click="openGradeModal()"
@@ -663,7 +677,6 @@ const handleCreateRole = async () => {
             <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] font-semibold uppercase text-slate-400">
               <th class="py-3 px-6">Grade Name</th>
               <th class="py-3 px-6">Hierarchy Level</th>
-              <th class="py-3 px-6">Salary Band</th>
               <th class="py-3 px-6">Executive Benefits</th>
               <th class="py-3 px-6 text-right">Actions</th>
             </tr>
@@ -672,9 +685,6 @@ const handleCreateRole = async () => {
             <tr v-for="g in grades" :key="g.id" class="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
               <td class="py-4 px-6 font-bold text-slate-900 dark:text-white">{{ g.name }}</td>
               <td class="py-4 px-6 font-mono text-slate-600 dark:text-slate-300">Level {{ g.level }}</td>
-              <td class="py-4 px-6 font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                {{ formatMoney(g.minSalary) }} – {{ formatMoney(g.maxSalary) }}
-              </td>
               <td class="py-4 px-6 text-slate-600 dark:text-slate-300">
                 <span v-for="b in g.benefits" :key="b" class="inline-block mr-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">
                   {{ b }}
@@ -690,7 +700,7 @@ const handleCreateRole = async () => {
               </td>
             </tr>
             <tr v-if="!grades?.length">
-              <td colspan="5" class="py-10 text-center text-slate-400">No salary grades yet. Add your first grade.</td>
+              <td colspan="4" class="py-10 text-center text-slate-400">No grades yet. Add your first grade.</td>
             </tr>
           </tbody>
         </table>
@@ -780,10 +790,14 @@ const handleCreateRole = async () => {
                   <p v-if="perm.module === 'Employee Self-Service'" class="text-[10px] font-normal text-slate-400 mt-0.5">
                     Read: own profile, attendance, leave, payslips · Write: punch, leave / WFH / regularization / resignation requests
                   </p>
+                  <p v-else-if="perm.module === 'Announcements'" class="text-[10px] font-normal text-slate-400 mt-0.5">
+                    Everyone reads announcements · Write: post and edit · Delete: remove
+                  </p>
                 </td>
 
-                <!-- Read Action Checkbox -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- Read Action Checkbox (everyone reads announcements) -->
+                <td v-if="perm.module === 'Announcements'" class="py-3.5 px-4 text-center text-slate-300" title="Everyone can read announcements">✓</td>
+                <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
                       type="checkbox"
@@ -822,8 +836,8 @@ const handleCreateRole = async () => {
                   </label>
                 </td>
 
-                <!-- Approve Action Checkbox (not used by Employee Self-Service) -->
-                <td v-if="perm.module === 'Employee Self-Service'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
+                <!-- Approve Action Checkbox (not used by Employee Self-Service or Announcements) -->
+                <td v-if="perm.module === 'Employee Self-Service' || perm.module === 'Announcements'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
                 <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
@@ -927,6 +941,9 @@ const handleCreateRole = async () => {
             <span class="text-xs text-[#0e6db3] dark:text-[#38a5e4] font-semibold">
               Module: {{ wf.module }} • {{ wf.levels.length }} Approval Tiers
             </span>
+            <p v-if="wf.module === 'Leave'" class="text-[11px] text-slate-500 dark:text-slate-400" data-workflow-leave-types>
+              Applies to: {{ leaveTypeNames(wf.leaveTypeIds) }}
+            </p>
           </div>
 
           <div v-if="canEditAdmin || canDeleteAdmin" class="flex items-center gap-1.5 self-start sm:self-auto">
@@ -1081,6 +1098,14 @@ const handleCreateRole = async () => {
             </select>
             <p class="mt-1 text-slate-400">Add more levels from the workflow card after saving.</p>
           </div>
+          <div v-if="wfForm.module === 'Leave'" data-workflow-leave-type-picker>
+            <label for="wf-leave-types" class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Leave types</label>
+            <SearchSelect
+              id="wf-leave-types" v-model="wfForm.leaveTypeIds" multiple :options="leaveTypeOptions"
+              placeholder="All leave types — or pick some"
+            />
+            <p class="mt-1 text-slate-400">A workflow for a leave type is used before one for all leave types.</p>
+          </div>
           <p v-if="wfForm.module !== 'Leave'" class="text-amber-600">Only Leave workflows route approvals today; other modules are stored for later use.</p>
           <p v-if="wfError" class="text-rose-600 font-medium">{{ wfError }}</p>
         </div>
@@ -1091,28 +1116,18 @@ const handleCreateRole = async () => {
       </div>
     </div>
 
-    <!-- Modal: Add / Edit Salary Grade -->
+    <!-- Modal: Add / Edit Grade -->
     <div v-if="isGradeModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ gradeForm.id ? 'Edit Salary Grade' : 'Add Salary Grade' }}</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ gradeForm.id ? 'Edit Grade' : 'Add Grade' }}</h3>
         <div class="space-y-3 text-xs">
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Grade Name</label>
             <input v-model="gradeForm.name" placeholder="e.g. Lead (L1-L2)" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
           </div>
-          <div class="grid grid-cols-3 gap-3">
-            <div>
-              <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Level</label>
-              <input v-model.number="gradeForm.level" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
-            </div>
-            <div>
-              <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Min Salary</label>
-              <input v-model.number="gradeForm.minSalary" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
-            </div>
-            <div>
-              <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Max Salary</label>
-              <input v-model.number="gradeForm.maxSalary" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
-            </div>
+          <div class="max-w-[8rem]">
+            <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Level</label>
+            <input v-model.number="gradeForm.level" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-[#1989d9] focus:outline-hidden" />
           </div>
           <div>
             <label class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Benefits (comma separated)</label>

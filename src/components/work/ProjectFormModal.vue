@@ -29,7 +29,14 @@ const error = ref('')
 const people = computed(() =>
   (employees.value || []).filter((e) => e.isCurrent !== false).map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, designation: e.role || e.designation })),
 )
-const addRow = () => members.value.push({ employeeId: '' })
+const addRow = () => {
+  // One empty row at a time.
+  if (members.value.some((m) => !m.employeeId)) return
+  members.value.push({ employeeId: '' })
+}
+// Someone already on the team (another row, or the manager) can't be picked again.
+const takenBy = (id: string, row: number) =>
+  id === form.value.managerId ? 'project manager' : members.value.some((m, i) => i !== row && m.employeeId === id) ? 'already added' : ''
 
 const save = async () => {
   error.value = ''
@@ -112,10 +119,15 @@ const inputCls =
           </button>
         </div>
         <p v-if="!members.length" class="text-xs text-slate-400">No members yet — you can also add them later from the project page.</p>
+        <p v-if="members.some((m, i) => m.employeeId && takenBy(m.employeeId, i))" class="text-xs font-semibold text-rose-600" data-duplicate-member>
+          {{ people.find((p) => members.some((m, i) => m.employeeId === p.id && takenBy(p.id, i)))?.name }} is already on the team
+        </p>
         <div v-for="(m, i) in members" :key="i" class="grid grid-cols-[1fr_auto] gap-2 items-center">
           <select v-model="m.employeeId" :class="[inputCls, '!mt-0']" aria-label="Member">
             <option value="">Choose a person</option>
-            <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}{{ p.designation ? ` — ${p.designation}` : '' }}</option>
+            <option v-for="p in people" :key="p.id" :value="p.id" :disabled="!!takenBy(p.id, i)">
+              {{ p.name }}{{ p.designation ? ` — ${p.designation}` : '' }}{{ takenBy(p.id, i) ? ` (${takenBy(p.id, i)})` : '' }}
+            </option>
           </select>
           <button type="button" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove" @click="members.splice(i, 1)">
             <Trash2 class="w-4 h-4" />

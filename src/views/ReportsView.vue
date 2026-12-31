@@ -9,6 +9,8 @@ import { apiBlob, type ApiError } from '@/services/apiClient'
 import type { Department, ReportResult } from '@/types/hrms'
 import { REPORTS, type ReportDefinition } from '@/components/reports/reportCatalog'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Reports (SRS 6.15): pick a report, set its period / department, view it and download CSV.
 const route = useRoute()
@@ -80,6 +82,9 @@ const download = async () => {
 
 const isNumber = (v: unknown) => typeof v === 'number'
 const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(computed(() => report.value?.rows), 25)
 </script>
 
 <template>
@@ -179,7 +184,7 @@ const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-70
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-              <tr v-for="(row, i) in report.rows" :key="i" class="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+              <tr v-for="(row, i) in pageItems" :key="i" class="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                 <td v-for="c in report.columns" :key="c.key" class="px-3 py-2 whitespace-nowrap" :class="isNumber(row[c.key]) ? 'text-right tabular-nums' : ''">
                   {{ row[c.key] ?? '—' }}
                 </td>
@@ -194,6 +199,7 @@ const input = 'px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-70
             </tfoot>
           </table>
         </div>
+        <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
       </section>
     </template>
   </div>

@@ -24,6 +24,8 @@ import type { Department, Designation, Grade } from '@/types/hrms'
 import FormInput from '@/components/forms/FormInput.vue'
 import FormSelect from '@/components/forms/FormSelect.vue'
 import { useMoney } from '@/composables/useMoney'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Redux API Queries & Mutations
 const { data: departments, isLoading: isDeptLoading } = useApiQuery<Department[]>(hrmsApi.endpoints.getDepartments)
@@ -145,6 +147,9 @@ const totalHeadcount = computed(() => {
 const totalBudget = computed(() => {
   return (departments.value || []).reduce((acc, d) => acc + (d.budget || 0), 0)
 })
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(filteredDesignations, 15)
 </script>
 
 <template>
@@ -345,7 +350,7 @@ const totalBudget = computed(() => {
                 </td>
               </tr>
               <tr
-                v-for="desig in filteredDesignations"
+                v-for="desig in pageItems"
                 :key="desig.id"
                 class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
               >
@@ -377,6 +382,7 @@ const totalBudget = computed(() => {
             </tbody>
           </table>
         </div>
+        <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
       </div>
     </div>
 

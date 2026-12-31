@@ -9,9 +9,11 @@ import type { AuthUser } from '@/types/auth'
 // - the token refresh (about every 10 minutes while the app is in use) returns it;
 // - a 403 re-reads it, in case the user's access was just changed;
 // - a page load re-reads it only when the stored copy is older than STALE_AFTER_MS;
+// - returning to the tab re-reads it when the stored copy is older than FOCUS_REFRESH_AFTER_MS;
 // - Admin calls refreshSession() after a role change.
 // A disabled account is signed out by the 401 on its next request.
 const STALE_AFTER_MS = 10 * 60 * 1000
+const FOCUS_REFRESH_AFTER_MS = 60 * 1000
 const FORBIDDEN_REFRESH_GAP_MS = 60 * 1000
 let started = false
 let lastForbiddenRefresh = 0
@@ -44,6 +46,10 @@ export function startSessionSync() {
       void refreshSession()
     },
   })
-  const checkedAt = Number(localStorage.getItem(USER_CHECKED_AT_KEY) || 0)
-  if (Date.now() - checkedAt > STALE_AFTER_MS) void refreshSession()
+  const checkedAt = () => Number(localStorage.getItem(USER_CHECKED_AT_KEY) || 0)
+  if (Date.now() - checkedAt() > STALE_AFTER_MS) void refreshSession()
+  // Coming back to the tab picks up company switches (payroll, encashment) and role changes made meanwhile.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - checkedAt() > FOCUS_REFRESH_AFTER_MS) void refreshSession()
+  })
 }

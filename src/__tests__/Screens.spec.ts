@@ -270,27 +270,53 @@ describe('Screens backed by the API', () => {
     await wrapper.find('#firstName').setValue('Priya')
     await wrapper.find('#city').setValue('Chennai')
     await settle()
-    const stored = Object.keys(localStorage).find((k) => k.startsWith('agam-hrms:onboard-draft:'))
+    const stored = Object.keys(localStorage).find((k) => k.startsWith('agam-hrms:onboard-drafts:'))
     expect(stored).toBeDefined()
     expect(localStorage.getItem(stored!)).not.toContain('accountNumber')
+    const savedDrafts = () => JSON.parse(localStorage.getItem(stored!) || '[]') as unknown[]
+    expect(savedDrafts()).toHaveLength(1)
 
-    // Close with the X, then reopen: the typed details come back.
+    // Close with the X, then reopen: the saved draft is listed; continuing brings the details back.
     await wrapper.find('.fixed.inset-0 button').trigger('click')
     await settle()
     expect(wrapper.find('#firstName').exists()).toBe(false)
     await openWizard()
+    expect(wrapper.findAll('[data-draft]')).toHaveLength(1)
+    expect(wrapper.find('[data-drafts]').text()).toContain('Priya')
+    await wrapper.find('[data-continue]').trigger('click')
+    await settle()
     expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('Priya')
     expect((wrapper.find('#city').element as HTMLInputElement).value).toBe('Chennai')
-    expect(wrapper.text()).toContain('Continuing your saved draft')
+    expect(wrapper.text()).toContain('Continuing the draft for Priya')
 
-    // Discarding clears it.
-    await wrapper.findAll('button').find((b) => b.text().includes('Discard draft'))!.trigger('click')
+    // A second employee gets its own draft alongside the first.
+    await wrapper.find('.fixed.inset-0 button').trigger('click')
+    await settle()
+    await openWizard()
+    await wrapper.find('[data-new-draft]').trigger('click')
     await settle()
     expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('')
-    expect(localStorage.getItem(stored!)).toBeNull()
+    await wrapper.find('#firstName').setValue('Arun')
+    await settle()
+    expect(savedDrafts()).toHaveLength(2)
+
+    // Both are listed; deleting one keeps the other, and discarding a continued draft clears it.
+    await wrapper.find('.fixed.inset-0 button').trigger('click')
+    await settle()
+    await openWizard()
+    expect(wrapper.findAll('[data-draft]')).toHaveLength(2)
+    await wrapper.findAll('[data-draft]').find((li) => li.text().includes('Arun'))!.findAll('button').find((b) => b.text().includes('Delete'))!.trigger('click')
+    await settle()
+    expect(savedDrafts()).toHaveLength(1)
+    await wrapper.find('[data-continue]').trigger('click')
+    await settle()
+    await wrapper.findAll('button').find((b) => b.text().includes('Discard this draft'))!.trigger('click')
+    await settle()
+    expect((wrapper.find('#firstName').element as HTMLInputElement).value).toBe('')
+    expect(savedDrafts()).toHaveLength(0)
   })
 
-  it('applies for work from home from self-service', async () => {
+  it('applies for work from home from Attendance › Requests & Approvals', async () => {
     const fetchMock = stubBackend({
       'POST /app/remote_work': {
         id: '1', employeeId: '11', employeeName: 'Tester', fromDate: '2026-11-23', toDate: '2026-11-24', days: 2,
@@ -298,9 +324,7 @@ describe('Screens backed by the API', () => {
       },
     })
     signIn(makeUser('General Employee'))
-    wrapper = await mountAt('/self-service')
-    await wrapper.findAll('button').find((b) => b.text().includes('Work From Home') && !b.text().includes('Apply'))!.trigger('click')
-    await settle()
+    wrapper = await mountAt('/attendance?tab=approvals&sub=wfh')
     await wrapper.findAll('button').find((b) => b.text().includes('Apply Work From Home'))!.trigger('click')
     await settle()
 
@@ -398,8 +422,8 @@ describe('Screens backed by the API', () => {
 
     await wrapper.findAll('button').find((b) => b.text().includes('Apply work from home'))!.trigger('click')
     await settle()
-    expect(router.currentRoute.value.path).toBe('/self-service')
-    expect(router.currentRoute.value.query.tab).toBe('wfh')
+    expect(router.currentRoute.value.path).toBe('/attendance')
+    expect(router.currentRoute.value.query.sub).toBe('wfh')
     expect(wrapper.text()).toContain('Apply Work From Home')
   })
 
@@ -462,8 +486,8 @@ describe('Screens backed by the API', () => {
     wrapper = await mountAt('/todos')
 
     const nav = wrapper.find('nav').exists() ? wrapper.find('nav').text() : wrapper.text()
-    expect(nav).toContain('My Tasks')
-    expect(nav).not.toContain('Projects') // employees reach their projects from My Tasks
+    expect(nav).toContain('Projects & Tasks') // one menu entry; employees land on My Tasks
+    expect(wrapper.find('nav a[href="/todos"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Assigned by me')
     expect(wrapper.text()).not.toContain('Personal')
 
@@ -758,9 +782,7 @@ describe('Screens backed by the API', () => {
       'POST /app/resignations': { id: '1', employeeId: '11', employeeName: 'Tester', employeeCode: 'T-1', department: 'Eng', designation: 'Dev', submittedOn: '2026-11-20', proposedLastDay: '2026-12-20', noticeDays: 30, reason: 'Moving cities', status: 'Pending', canWithdraw: true },
     })
     signIn(makeUser('General Employee'))
-    wrapper = await mountAt('/self-service')
-    await wrapper.findAll('button').find((b) => b.text().includes('Resignation'))!.trigger('click')
-    await settle()
+    wrapper = await mountAt('/resignation')
     expect(wrapper.text()).toContain('notice period: 30 days')
 
     const form = wrapper.find('form')
@@ -897,8 +919,8 @@ describe('Screens backed by the API', () => {
       await settle()
       expect(hasPatch('/app/regularizations/61')).toBe(true)
 
-      // 4. Self-Service Resignation Approve
-      await router.push('/self-service?tab=resignation')
+      // 4. Resignation Approve
+      await router.push('/resignation')
       await settle()
       await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
       await settle()
@@ -990,7 +1012,7 @@ describe('Screens backed by the API', () => {
 
       await router.push('/admin')
       await settle()
-      await wrapper.findAll('button').find((b) => b.text().includes('Salary Grades'))!.trigger('click')
+      await wrapper.findAll('button').find((b) => b.text().includes('Grades'))!.trigger('click')
       await settle()
       await wrapper.find('button[title="Delete grade"]').trigger('click')
       await settle()
@@ -1178,12 +1200,13 @@ describe('Screens backed by the API', () => {
     await settle()
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/resignations/12') && (init as RequestInit).method === 'PATCH')).toBe(true)
   })
-  it('hides Employee Self-Service when the role has it switched off', async () => {
+  it('hides Work From Home and Resignation when the role has self-service switched off', async () => {
     stubBackend()
     signIn(makeUser('General Employee', {}, { self_service: { view: false, create: false, edit: false } }))
-    wrapper = await mountAt('/self-service')
+    wrapper = await mountAt('/resignation')
     expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.find('nav').text()).not.toContain('Employee Self-Service')
+    expect(wrapper.find('nav').text()).not.toContain('Work From Home')
+    expect(wrapper.find('nav').text()).not.toContain('Resignation')
   })
   it('lists resignations under Attendance → Requests & Approvals', async () => {
     const pending = {
@@ -1210,7 +1233,7 @@ describe('Screens backed by the API', () => {
         incomeTaxTds: 0, medicalInsurance: 0, grossEarnings: 55000, totalDeductions: 1800, netPay: 53200 },
     }
     stubBackend({ 'GET /app/payslips': [slip] })
-    signIn(makeUser('Super Admin'))
+    signIn(makeUser('Super Admin', { features: { payroll: true } }))
     wrapper = await mountAt('/payroll')
     await wrapper.findAll('button').find((b) => b.text() === 'Inspect')!.trigger('click')
     await settle()
@@ -1235,6 +1258,20 @@ describe('Screens backed by the API', () => {
     expect(card.text()).toContain('Asha Iyer')
     expect(card.text()).toContain('Birthday · today')
     expect(card.text()).toContain('4 years at the company')
+  })
+  it('saves a company switch in Settings › General as soon as it is flipped', async () => {
+    const fetchMock = stubBackend({
+      'GET /administration/company/settings': { leave: { encashment_enabled: true }, payroll: { module_enabled: false } },
+      'PATCH /administration/company/settings': {},
+    })
+    signIn(makeUser('Super Admin'))
+    wrapper = await mountAt('/settings')
+    await settle()
+    await wrapper.find('input[aria-label="Leave encashment"]').setValue(false)
+    await settle()
+    const patch = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/administration/company/settings') && (init as RequestInit).method === 'PATCH')!
+    expect(JSON.parse(String((patch[1] as RequestInit).body))).toEqual({ settings: { leave: { encashment_enabled: false } } })
+    expect(wrapper.text()).toContain('Leave encashment turned off')
   })
   it('edits and deletes a branch in HR Administration', async () => {
     const branch = { id: '3', name: 'Madurai', code: 'MDU', address: '', city: 'Madurai', country: 'India', isHeadquarters: false, timezone: 'Asia/Kolkata', activeEmployees: 0 }

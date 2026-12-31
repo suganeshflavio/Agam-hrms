@@ -7,6 +7,11 @@ import { usePermissions } from '@/composables/usePermissions'
 import type { ApiError } from '@/services/apiClient'
 import type { Announcement, Department } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
+import SearchSelect from '@/components/forms/SearchSelect.vue'
+import RichTextEditor from '@/components/forms/RichTextEditor.vue'
+import { richTextIsEmpty, sanitizeRichText } from '@/components/forms/richText'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Company announcements. HR posts (to everyone or chosen departments); everyone reads.
 const props = withDefaults(defineProps<{ limit?: number; compact?: boolean }>(), { limit: 0, compact: false })
@@ -18,9 +23,10 @@ const [save, { isLoading: saving }] = useApiMutation(hrmsApi.endpoints.saveAnnou
 const [remove] = useApiMutation(hrmsApi.endpoints.deleteAnnouncement)
 
 const list = computed(() => (props.limit ? (announcements.value || []).slice(0, props.limit) : announcements.value || []))
-// Same rule as the API: HR-wide access with Employee Onboarding or HR Administration write.
-const { can, user } = usePermissions()
-const canPost = computed(() => user.value?.dataScope === 'all' && (can('employees', 'edit') || can('admin', 'edit')))
+// Same rule as the API: the Announcements row in Roles & Permissions (Write).
+const { can } = usePermissions()
+const canPost = computed(() => can('announcements', 'create'))
+const departmentOptions = computed(() => (departments.value || []).map((d) => ({ value: d.id, label: d.name })))
 
 const CATEGORIES: Announcement['category'][] = ['General', 'HR', 'Event', 'Holiday', 'Policy', 'Urgent']
 const CATEGORY_CLS: Record<string, string> = {
@@ -41,7 +47,7 @@ const startNew = () => {
 }
 const submit = async () => {
   const a = editing.value
-  if (!a?.title?.trim() || !a.body?.trim()) return (formError.value = 'Title and message are required')
+  if (!a?.title?.trim() || richTextIsEmpty(a.body || '')) return (formError.value = 'Title and message are required')
   const { error: err } = await save({ ...a, expiresOn: a.expiresOn || undefined })
   if (err) return (formError.value = (err as ApiError).data || 'Could not post the announcement')
   message.value = a.id ? 'Announcement updated' : 'Announcement posted'
@@ -56,6 +62,9 @@ const audience = (a: Announcement) =>
   a.departmentIds.length ? (departments.value || []).filter((d) => a.departmentIds.includes(d.id)).map((d) => d.name).join(', ') || 'Selected departments' : 'Everyone'
 defineExpose({ startNew })
 const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-[#1989d9]/30'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(list, 10)
 </script>
 
 <template>
@@ -78,7 +87,7 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
     <div v-else-if="isLoading && !announcements" class="p-8 text-center text-sm text-slate-400">Loading…</div>
     <p v-else-if="!list.length" class="p-8 text-center text-sm text-slate-400">No announcements right now.</p>
     <ul v-else class="divide-y divide-slate-100 dark:divide-slate-800">
-      <li v-for="a in list" :key="a.id" class="p-4 sm:px-5 space-y-1.5" :data-announcement="a.id">
+      <li v-for="a in pageItems" :key="a.id" class="p-4 sm:px-5 space-y-1.5" :data-announcement="a.id">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -92,9 +101,11 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
             <button type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer" aria-label="Delete announcement" @click="del(a)"><Trash2 class="w-4 h-4" /></button>
           </div>
         </div>
-        <p class="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words" :class="compact ? 'line-clamp-2' : ''">{{ a.body }}</p>
+        <!-- eslint-disable-next-line vue/no-v-html -- sanitised by the API and again by sanitizeRichText -->
+        <div class="rich-text text-sm text-slate-600 dark:text-slate-300 break-words" :class="compact ? 'line-clamp-2' : ''" v-html="sanitizeRichText(a.body)"></div>
       </li>
     </ul>
+    <ListPagination v-if="needed && !compact" v-model:page="page" :total="total" :page-size="pageSize" />
 
     <div v-if="editing" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4" @click.self="editing = null">
       <form class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-6 space-y-3 max-h-[92vh] overflow-y-auto" role="dialog" aria-label="Announcement" @submit.prevent="submit">
@@ -103,18 +114,17 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
           <button type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Close" @click="editing = null"><X class="w-5 h-5" /></button>
         </div>
         <input v-model="editing.title" :class="input" maxlength="160" placeholder="Title" aria-label="Title" />
-        <textarea v-model="editing.body" rows="5" :class="input" placeholder="Message" aria-label="Message"></textarea>
+        <RichTextEditor v-model="editing.body" placeholder="Message — use the toolbar for bold, underline, lists and links" aria-label="Message" />
         <div class="grid grid-cols-2 gap-2">
           <label class="text-xs font-semibold text-slate-500">Category<select v-model="editing.category" :class="[input, 'mt-1']"><option v-for="c in CATEGORIES" :key="c">{{ c }}</option></select></label>
           <label class="text-xs font-semibold text-slate-500">Show until (optional)<input v-model="editing.expiresOn" type="date" :class="[input, 'mt-1']" /></label>
         </div>
         <div>
           <p class="text-xs font-semibold text-slate-500 mb-1">Audience <span class="font-normal text-slate-400">(none selected = everyone)</span></p>
-          <div class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-            <label v-for="d in departments || []" :key="d.id" class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-xs">
-              <input v-model="editing.departmentIds" type="checkbox" :value="d.id" class="rounded" /> {{ d.name }}
-            </label>
-          </div>
+          <SearchSelect
+            id="announcement-audience" v-model="(editing.departmentIds as string[])" multiple
+            :options="departmentOptions" placeholder="Everyone — or pick departments"
+          />
         </div>
         <div class="flex flex-wrap gap-4 text-xs font-semibold">
           <label class="flex items-center gap-2"><input v-model="editing.pinned" type="checkbox" class="rounded" /> Pin to top</label>

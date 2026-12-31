@@ -7,6 +7,8 @@ import { usePermissions } from '@/composables/usePermissions'
 import { apiBlob, apiRequest, type ApiError } from '@/services/apiClient'
 import type { CompanyPolicy } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Company policies: read the PDF and acknowledge it; HR uploads policies and
 // sees who has acknowledged the current version.
@@ -89,6 +91,9 @@ const showAcks = async (p: CompanyPolicy) => {
   }
 }
 const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-[#1989d9]/30'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(policies, 10)
 </script>
 
 <template>
@@ -110,7 +115,7 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
     <div v-else-if="isLoading && !policies" class="p-8 text-center text-sm text-slate-400">Loading…</div>
     <p v-else-if="!policies?.length" class="p-8 text-center text-sm text-slate-400">No policies published yet.</p>
     <ul v-else class="divide-y divide-slate-100 dark:divide-slate-800">
-      <li v-for="p in policies" :key="p.id" class="p-4 sm:px-5 flex flex-col md:flex-row md:items-center gap-3" :data-policy="p.id">
+      <li v-for="p in pageItems" :key="p.id" class="p-4 sm:px-5 flex flex-col md:flex-row md:items-center gap-3" :data-policy="p.id">
         <div class="flex-1 min-w-0">
           <p class="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
             <FileText class="w-4 h-4 text-amber-500" /> {{ p.title }}
@@ -137,6 +142,7 @@ const input = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-s
         </div>
       </li>
     </ul>
+    <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
 
     <div v-if="editing" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4" @click.self="editing = null">
       <form class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-6 space-y-3 max-h-[92vh] overflow-y-auto" role="dialog" aria-label="Policy" @submit.prevent="submit">

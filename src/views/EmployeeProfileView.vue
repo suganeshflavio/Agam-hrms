@@ -34,10 +34,12 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
-import { useApiQuery, useApiMutation, useAppDispatch } from '@/redux/vueAdapter'
+import { useApiQuery, useApiMutation, useAppDispatch, useAppSelector } from '@/redux/vueAdapter'
 import { apiBlob, apiRequest, type ApiError } from '@/services/apiClient'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
 import EmployeeBackground from '@/components/employees/EmployeeBackground.vue'
+import ProfileChangeRequests from '@/components/employees/ProfileChangeRequests.vue'
+import ProfileCompleteness from '@/components/employees/ProfileCompleteness.vue'
 import EmployeeAvatar from '@/components/common/EmployeeAvatar.vue'
 import DocumentHistoryModal from '@/components/documents/DocumentHistoryModal.vue'
 import GenerateLetterModal from '@/components/documents/GenerateLetterModal.vue'
@@ -58,7 +60,9 @@ const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmploye
 const { data: departments } = useApiQuery<Department[]>(hrmsApi.endpoints.getDepartments)
 const { data: designations } = useApiQuery<Designation[]>(hrmsApi.endpoints.getDesignations)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
-const { data: payslips } = useApiQuery<Payslip[]>(hrmsApi.endpoints.getPayslips)
+// Payslips only while Settings › General › Payroll module is on.
+const authUserForPayroll = useAppSelector((st) => st.auth.user)
+const { data: payslips } = useApiQuery<Payslip[]>(hrmsApi.endpoints.getPayslips, undefined, { skip: () => authUserForPayroll.value?.features?.payroll !== true })
 const { data: company } = useApiQuery<CompanyInfo>(hrmsApi.endpoints.getCompany)
 const { formatMoney, currencySymbol } = useMoney()
 
@@ -496,6 +500,13 @@ const probationLabel = computed(() => {
                 >
                   {{ employee.status }}
                 </span>
+                <span
+                  v-if="employee.workStatus" data-work-status
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300"
+                  :title="employee.workStatus.until ? `Until ${new Date(employee.workStatus.until).toLocaleString()}` : ''"
+                >
+                  {{ employee.workStatus.label }}<template v-if="employee.workStatus.note"> · {{ employee.workStatus.note }}</template>
+                </span>
               </div>
 
               <p class="text-sm font-medium text-slate-700 dark:text-slate-300 mt-1 flex flex-wrap items-center gap-x-2">
@@ -562,6 +573,9 @@ const probationLabel = computed(() => {
           </button>
         </div>
       </div>
+
+      <!-- How complete the profile is (the employee and HR see it) -->
+      <ProfileCompleteness v-if="isSelf || canEditEmployee" :employee="employee" :is-self="isSelf" @go="(t) => (activeTab = t as ProfileTab)" />
 
       <!-- Tab Content 1: 360° Overview -->
       <div v-if="activeTab === 'overview'" class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -677,6 +691,9 @@ const probationLabel = computed(() => {
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Demographics, contact info, and legal resident status</p>
         </div>
 
+        <!-- Your own details: changes go to your reporting manager or HR for approval -->
+        <ProfileChangeRequests v-if="isSelf" mode="own" :employee="employee" @message="(m) => showFeedback(m)" />
+
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">First Name</span>
@@ -701,6 +718,10 @@ const probationLabel = computed(() => {
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">Marital Status</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.maritalStatus || '—' }}</p>
+          </div>
+          <div v-if="employee.anniversaryDate" class="space-y-1">
+            <span class="text-slate-400 font-medium">Wedding Anniversary</span>
+            <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ formatDate(employee.anniversaryDate) }}</p>
           </div>
         </div>
 
@@ -768,7 +789,7 @@ const probationLabel = computed(() => {
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.designation }}</p>
           </div>
           <div class="space-y-1">
-            <span class="text-slate-400 font-medium">Salary Grade Band</span>
+            <span class="text-slate-400 font-medium">Grade</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.grade || '—' }}</p>
           </div>
           <div class="space-y-1">
@@ -807,16 +828,12 @@ const probationLabel = computed(() => {
             <p class="font-bold text-rose-600 text-sm">{{ formatDate(employee.leavingDate) }}</p>
           </div>
           <div class="space-y-1">
-            <span class="text-slate-400 font-medium">Reporting Manager</span>
+            <span class="text-slate-400 font-medium">Reporting to</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.reportingManagerName || 'Not assigned' }}</p>
           </div>
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">Shift Assignment</span>
             <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.shift || 'Not assigned' }}</p>
-          </div>
-          <div class="space-y-1">
-            <span class="text-slate-400 font-medium">Team Lead</span>
-            <p class="font-bold text-slate-800 dark:text-slate-200 text-sm">{{ employee.teamLeadName || 'Not assigned' }}</p>
           </div>
           <div class="space-y-1">
             <span class="text-slate-400 font-medium">Approval Workflow</span>
@@ -862,7 +879,7 @@ const probationLabel = computed(() => {
             </div>
           </div>
 
-          <p v-if="!latestPayslip" class="text-xs text-slate-400">No payslip yet — the monthly breakdown appears after the first payroll run.</p>
+          <p v-if="!latestPayslip" class="text-xs text-slate-400">{{ authUserForPayroll?.features?.payroll === true ? 'No payslip yet — the monthly breakdown appears after the first payroll run.' : 'Payroll is turned off, so there is no monthly payslip breakdown.' }}</p>
           <p v-else class="text-xs text-slate-400">From the {{ latestPayslip.monthYear }} payslip.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">

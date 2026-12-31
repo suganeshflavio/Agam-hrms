@@ -9,6 +9,8 @@ import type { ApiError } from '@/services/apiClient'
 import type { Resignation } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // The employee's own resignation (submit / status / withdraw) and, for
 // reporting managers and HR, the resignations waiting for their decision.
@@ -120,6 +122,9 @@ const STATUS: Record<Resignation['status'], string> = {
 }
 const inputCls =
   'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-hidden focus:border-[#1989d9]'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(others, 10)
 </script>
 
 <template>
@@ -226,7 +231,7 @@ const inputCls =
         <Inbox class="w-8 h-8" /> No resignations
       </div>
       <ul class="divide-y divide-slate-100 dark:divide-slate-800">
-        <li v-for="r in others" :key="r.id" class="p-4 sm:px-6 flex flex-col xl:flex-row xl:items-center gap-3">
+        <li v-for="r in pageItems" :key="r.id" class="p-4 sm:px-6 flex flex-col xl:flex-row xl:items-center gap-3">
           <div class="xl:w-64 shrink-0">
             <p class="text-sm font-bold text-slate-900 dark:text-white">{{ r.employeeName }}</p>
             <p class="text-xs text-slate-500 dark:text-slate-400">{{ r.employeeCode }} · {{ r.accessRole || r.designation }} · {{ r.department }}</p>
@@ -267,6 +272,7 @@ const inputCls =
           </div>
         </li>
       </ul>
+      <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
     </section>
 
     <ConfirmDialog v-bind="dialogProps" @cancel="cancel" @confirm="confirmAction" />

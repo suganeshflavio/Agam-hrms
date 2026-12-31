@@ -8,14 +8,15 @@ import ProjectsView from '@/views/ProjectsView.vue'
 import ProjectDetailView from '@/views/ProjectDetailView.vue'
 import GeneralTasksView from '@/views/GeneralTasksView.vue'
 import LoginView from '@/views/LoginView.vue'
-import AdminView from '@/views/AdminView.vue'
+import SettingsView from '@/views/SettingsView.vue'
+import OrgChartView from '@/views/OrgChartView.vue'
 import MasterDataView from '@/views/MasterDataView.vue'
 import EmployeesView from '@/views/EmployeesView.vue'
 import OnboardingView from '@/views/OnboardingView.vue'
 import AttendanceView from '@/views/AttendanceView.vue'
 import LeaveView from '@/views/LeaveView.vue'
 import PayrollView from '@/views/PayrollView.vue'
-import SelfServiceView from '@/views/SelfServiceView.vue'
+import ResignationView from '@/views/ResignationView.vue'
 import DepartmentsView from '@/views/DepartmentsView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
@@ -61,9 +62,22 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // HR Administration is a part of Settings (opens on the company profile).
       path: '/admin',
       name: 'admin',
-      component: AdminView,
+      component: SettingsView,
+      meta: { requiresAuth: true, permission: 'admin' },
+    },
+    {
+      path: '/org-chart',
+      name: 'org-chart',
+      component: OrgChartView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: SettingsView,
       meta: { requiresAuth: true, permission: 'admin' },
     },
     {
@@ -135,13 +149,37 @@ const router = createRouter({
       path: '/payroll',
       name: 'payroll',
       component: PayrollView,
-      meta: { requiresAuth: true, permission: 'payroll' },
+      // Settings › General › Payroll module must be on.
+      meta: { requiresAuth: true, permission: 'payroll', feature: 'payroll' },
     },
     {
+      // Work from home lives in Attendance › Requests & Approvals.
+      path: '/work-from-home',
+      name: 'work-from-home',
+      redirect: (to) => ({ path: '/attendance', query: { tab: 'approvals', sub: 'wfh', ...(typeof to.query.date === 'string' ? { date: to.query.date } : {}) } }),
+    },
+    {
+      path: '/resignation',
+      name: 'resignation',
+      component: ResignationView,
+      meta: { requiresAuth: true, permission: 'self_service' },
+    },
+    {
+      // Self-Service was folded into the other menus: old links land on the right page.
       path: '/self-service',
       name: 'self-service',
-      component: SelfServiceView,
-      meta: { requiresAuth: true, permission: 'self_service' },
+      redirect: (to) => {
+        const date = typeof to.query.date === 'string' ? { date: to.query.date } : {}
+        switch (to.query.tab) {
+          case 'wfh': return { path: '/attendance', query: { tab: 'approvals', sub: 'wfh', ...date } }
+          case 'resignation': return '/resignation'
+          case 'leaves': return '/leaves'
+          case 'attendance': return '/attendance'
+          case 'announcements':
+          case 'policies': return '/updates'
+          default: return '/'
+        }
+      },
     },
     {
       path: '/todos',
@@ -205,6 +243,11 @@ router.beforeEach((to) => {
   // Everyone may open their own 360° profile, whatever their module access.
   if (to.name === 'employee-profile' && user?.employeeId && String(to.params.id) === String(user.employeeId)) {
     return true
+  }
+
+  // Company switches (Settings › General), e.g. the Payroll module.
+  if (to.meta.feature === 'payroll' && user?.features?.payroll !== true) {
+    return '/'
   }
 
   // Module access from Roles & Permissions (Read = can open the page)

@@ -35,6 +35,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 const router = useRouter()
 
@@ -220,6 +222,9 @@ const exportToCsv = () => {
   link.click()
   document.body.removeChild(link)
 }
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(filteredEmployees, 20)
 </script>
 
 <template>
@@ -402,7 +407,7 @@ const exportToCsv = () => {
               </td>
             </tr>
             <tr
-              v-for="emp in filteredEmployees"
+              v-for="emp in pageItems"
               :key="emp.id"
               class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors group"
             >
@@ -492,6 +497,7 @@ const exportToCsv = () => {
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
     </div>
 
     <!-- Password reset result: the temporary password is shown once -->

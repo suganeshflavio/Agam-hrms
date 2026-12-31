@@ -218,7 +218,7 @@ const approvalTypes = computed(() => [
 const route = useRoute()
 const regularizeDate = computed(() => (typeof route.query.regularize === 'string' ? route.query.regularize : undefined))
 // Bell notifications for approvers link here with ?tab=approvals&sub=wfh|regularizations.
-const wantsApprovals = () => route.query.tab === 'approvals' && (showRegister.value || resignationsWaiting.value > 0)
+const wantsApprovals = () => route.query.tab === 'approvals' && (showRegularizations.value || resignationsWaiting.value > 0)
 const activeTab = ref<'daily' | 'calendar' | 'regularizations' | 'shifts'>(
   wantsApprovals() ? 'regularizations' : regularizeDate.value || !showRegister.value ? 'calendar' : 'daily',
 )
@@ -449,7 +449,12 @@ const myShift = computed(() => {
         </template>
       </div>
 
-      <RemoteWorkRequests v-if="approvalTab === 'wfh'" :from="rangeFrom || undefined" :to="rangeTo || undefined" />
+      <RemoteWorkRequests
+        v-if="approvalTab === 'wfh'"
+        :from="rangeFrom || undefined"
+        :to="rangeTo || undefined"
+        :apply-date="typeof route.query.date === 'string' ? route.query.date : undefined"
+      />
       <RegularizationRequests v-else-if="approvalTab === 'regularizations'" :from="rangeFrom || undefined" :to="rangeTo || undefined" />
       <div v-else class="space-y-3" data-section="approvals-resignations">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">

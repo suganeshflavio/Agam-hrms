@@ -31,6 +31,7 @@ export interface UserPermission {
     | 'exit'
     | 'master-data'
     | 'self_service'
+    | 'announcements'
   actions: PermissionAction
 }
 
@@ -56,6 +57,10 @@ export interface AuthUser {
   mustChangePassword?: boolean
   /** Has direct reports or team members. */
   managesTeam?: boolean
+  /** The user's own "Set status". */
+  workStatus?: import('./hrms').WorkStatus
+  /** Company switches (Settings). */
+  features?: { leaveEncashment?: boolean; payroll?: boolean }
 }
 
 export interface AuthState {

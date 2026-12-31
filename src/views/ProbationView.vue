@@ -8,6 +8,8 @@ import type { ApiError } from '@/services/apiClient'
 import type { ProbationRecord } from '@/types/hrms'
 import { formatDay } from '@/components/attendance/time'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Probation management (SRS 6.3): who is on probation, manager feedback, HR confirm / extend.
 const router = useRouter()
@@ -67,6 +69,9 @@ const submit = async () => {
 const TITLES: Record<Mode, string> = { feedback: 'Probation feedback', confirm: 'Confirm employment', extend: 'Extend probation' }
 const chip = (on: boolean) => (on ? 'bg-[#1989d9] border-[#1989d9] text-white' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300')
 const input = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-[#1989d9]/30'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(list, 10)
 </script>
 
 <template>
@@ -91,7 +96,7 @@ const input = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border
     <p v-else-if="!list.length" class="p-10 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-sm text-slate-500">No one on probation here.</p>
 
     <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div v-for="r in list" :key="r.employeeId" :data-probation="r.employeeId" class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
+      <div v-for="r in pageItems" :key="r.employeeId" :data-probation="r.employeeId" class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <button type="button" class="text-base font-bold text-slate-900 dark:text-white hover:text-[#1989d9] text-left cursor-pointer" @click="router.push(`/employees/${r.employeeId}`)">{{ r.employeeName }}</button>
@@ -133,6 +138,7 @@ const input = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border
         </div>
       </div>
     </div>
+    <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" class="mt-4 rounded-2xl border border-slate-200/80 dark:border-slate-800" />
 
     <div v-if="active" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4" @click.self="active = null">
       <form class="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-6 space-y-4" role="dialog" aria-modal="true" :aria-label="TITLES[active.mode]" @submit.prevent="submit">

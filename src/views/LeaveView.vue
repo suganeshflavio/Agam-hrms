@@ -33,6 +33,8 @@ import LeaveEncashments from '@/components/leave/LeaveEncashments.vue'
 import { apiBlob, type ApiError } from '@/services/apiClient'
 import { usePermissions } from '@/composables/usePermissions'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 const currentUser = useAppSelector((state) => state.auth.user)
 // Access from Roles & Permissions: Leave Management row. Approve/Reject
@@ -285,13 +287,20 @@ const policyForm = ref({
   encashable: false,
   maxEncashDays: '' as number | '',
   approvalFlow: 'Manager, then HR' as NonNullable<LeaveTypePolicy['approvalFlow']>,
+  // Who can apply ('' = everyone)
+  applicableGender: '' as '' | 'Male' | 'Female',
+  applicableMaritalStatus: '' as '' | 'Married',
 })
+// Settings -> Company settings can turn leave encashment off for the company.
+const encashmentEnabled = computed(() => currentUser.value?.features?.leaveEncashment !== false)
 const policyRulesPayload = () => ({
   requiresDocument: policyForm.value.requiresDocument,
   documentAfterDays: Number(policyForm.value.documentAfterDays) || 0,
   encashable: policyForm.value.encashable,
   maxEncashDays: policyForm.value.maxEncashDays === '' ? null : Number(policyForm.value.maxEncashDays),
   approvalFlow: policyForm.value.approvalFlow,
+  applicableGender: policyForm.value.applicableGender,
+  applicableMaritalStatus: policyForm.value.applicableMaritalStatus,
 })
 
 // Supporting document for the leave being applied (e.g. a medical certificate).
@@ -346,6 +355,8 @@ const openAddPolicyModal = () => {
     encashable: false,
     maxEncashDays: '',
     approvalFlow: 'Manager, then HR',
+    applicableGender: '',
+    applicableMaritalStatus: '',
   }
   policyErrors.value = {}
   isPolicyModalOpen.value = true
@@ -368,6 +379,8 @@ const openEditPolicyModal = (p: LeaveTypePolicy) => {
     encashable: !!p.encashable,
     maxEncashDays: p.maxEncashDays ?? '',
     approvalFlow: p.approvalFlow || 'Manager, then HR',
+    applicableGender: p.applicableGender || '',
+    applicableMaritalStatus: p.applicableMaritalStatus || '',
   }
   policyErrors.value = {}
   isPolicyModalOpen.value = true
@@ -544,6 +557,10 @@ watch(
   },
   { immediate: true },
 )
+
+// Pagination (MOM #24)
+const { page: pageLeaves, pageItems: pageItemsLeaves, total: totalLeaves, pageSize: pageSizeLeaves, needed: neededLeaves } = usePaged(filteredLeaves, 15)
+const { page: pageHolidays, pageItems: pageItemsHolidays, total: totalHolidays, pageSize: pageSizeHolidays, needed: neededHolidays } = usePaged(holidays, 15)
 </script>
 
 <template>
@@ -634,7 +651,7 @@ watch(
           <option value="requests">Applications & Requests ({{ scopedLeaves?.length || 0 }})</option>
           <option value="policies">Leave Policies ({{ policies?.length || 0 }})</option>
           <option value="holidays">Holiday Calendar ({{ holidays?.length || 0 }})</option>
-          <option value="encashment">Encashment</option>
+          <option v-if="encashmentEnabled" value="encashment">Encashment</option>
         </select>
       </label>
       <label v-if="activeTab === 'requests'" class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -645,7 +662,7 @@ watch(
       </label>
     </div>
 
-    <LeaveEncashments v-if="activeTab === 'encashment'" />
+    <LeaveEncashments v-if="activeTab === 'encashment' && encashmentEnabled" />
 
     <!-- TAB 1: LEAVE APPLICATIONS -->
     <div v-if="activeTab === 'requests'" class="space-y-4">
@@ -671,7 +688,7 @@ watch(
                 </td>
               </tr>
               <tr
-                v-for="leave in filteredLeaves"
+                v-for="leave in pageItemsLeaves"
                 :key="leave.id"
                 class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
               >
@@ -743,6 +760,7 @@ watch(
             </tbody>
           </table>
         </div>
+        <ListPagination v-if="neededLeaves" v-model:page="pageLeaves" :total="totalLeaves" :page-size="pageSizeLeaves" />
       </div>
     </div>
 
@@ -801,6 +819,9 @@ watch(
 
           <div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ policy.name }} Leave</h3>
+            <p v-if="policy.applicableGender || policy.applicableMaritalStatus" class="text-[11px] font-semibold text-violet-600 dark:text-violet-300 mt-0.5" data-eligibility>
+              Only {{ [policy.applicableMaritalStatus, policy.applicableGender].filter(Boolean).join(' ').toLowerCase() }} employees
+            </p>
             <p class="text-2xl font-black text-[#0e6db3] dark:text-[#38a5e4] mt-1 font-mono">
               {{ policy.totalAllowedPerYear }} Days <span class="text-xs font-normal text-slate-400">/ year</span>
             </p>
@@ -861,7 +882,7 @@ watch(
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
             <tr
-              v-for="holiday in holidays"
+              v-for="holiday in pageItemsHolidays"
               :key="holiday.id"
               class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
             >
@@ -915,6 +936,7 @@ watch(
           </tbody>
         </table>
       </div>
+      <ListPagination v-if="neededHolidays" v-model:page="pageHolidays" :total="totalHolidays" :page-size="pageSizeHolidays" />
     </div>
 
     <!-- Modal: Request Leave Dialog -->
@@ -1121,7 +1143,7 @@ watch(
                 day(s)
               </label>
             </div>
-            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div v-if="encashmentEnabled" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
               <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                 <input v-model="policyForm.encashable" type="checkbox" class="rounded" /> Can be encashed
               </label>
@@ -1131,6 +1153,28 @@ watch(
                 day(s)
               </label>
             </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2" data-policy-eligibility>
+            <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">Who can apply</p>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[11px] text-slate-500">
+                Gender
+                <select v-model="policyForm.applicableGender" aria-label="Applicable gender" class="mt-1 w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <option value="">Everyone</option>
+                  <option value="Female">Female only</option>
+                  <option value="Male">Male only</option>
+                </select>
+              </label>
+              <label class="text-[11px] text-slate-500">
+                Marital status
+                <select v-model="policyForm.applicableMaritalStatus" aria-label="Applicable marital status" class="mt-1 w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <option value="">Anyone</option>
+                  <option value="Married">Married only</option>
+                </select>
+              </label>
+            </div>
+            <p class="text-[10px] text-slate-400">e.g. Maternity leave: Female only + Married only. Others don't see this leave type when applying.</p>
           </div>
 
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">

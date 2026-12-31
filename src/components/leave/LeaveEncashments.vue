@@ -11,6 +11,8 @@ import { formatDay } from '@/components/attendance/time'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
+import ListPagination from '@/components/common/ListPagination.vue'
+import { usePaged } from '@/composables/usePaged'
 
 // Leave encashment (SRS 6.5): employees request to cash unused days of an
 // encashable leave type; HR approves; the amount is paid in the next payroll run.
@@ -104,6 +106,9 @@ const STATUS: Record<LeaveEncashment['status'], string> = {
   Cancelled: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
 }
 const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-hidden focus:border-[#1989d9]'
+
+// Pagination (MOM #24)
+const { page, pageItems, total, pageSize, needed } = usePaged(requests, 10)
 </script>
 
 <template>
@@ -134,7 +139,7 @@ const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-8
     <div v-else-if="isLoading && !requests" class="p-10 text-center text-sm text-slate-400">Loading…</div>
     <div v-else-if="!requests?.length" class="p-10 flex flex-col items-center gap-2 text-sm text-slate-400"><Inbox class="w-8 h-8" /> No encashment requests.</div>
     <ul v-else class="divide-y divide-slate-100 dark:divide-slate-800">
-      <li v-for="e in requests" :key="e.id" class="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center gap-3" :data-encashment="e.id">
+      <li v-for="e in pageItems" :key="e.id" class="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center gap-3" :data-encashment="e.id">
         <div class="lg:w-56 shrink-0">
           <p class="text-sm font-bold text-slate-900 dark:text-white">{{ e.employeeId === myId ? 'You' : e.employeeName }}</p>
           <p class="text-xs text-slate-500">Applied {{ formatDay(e.appliedOn) }}</p>
@@ -155,6 +160,7 @@ const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-8
         </div>
       </li>
     </ul>
+    <ListPagination v-if="needed" v-model:page="page" :total="total" :page-size="pageSize" />
 
     <div v-if="showForm" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4" @click.self="showForm = false">
       <form class="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-6 space-y-4" role="dialog" aria-label="Request encashment" @submit.prevent="submit">
