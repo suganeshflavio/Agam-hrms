@@ -57,6 +57,8 @@ export interface AuthUser {
   mustChangePassword?: boolean
   /** Has direct reports or team members. */
   managesTeam?: boolean
+  /** Company switches (Settings). */
+  features?: { leaveEncashment?: boolean }
 }
 
 export interface AuthState {

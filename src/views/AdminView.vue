@@ -22,7 +22,8 @@ import {
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery, useApiMutation } from '@/redux/vueAdapter'
-import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Employee, Department } from '@/types/hrms'
+import type { CompanyInfo, Branch, Grade, RolePermission, ApprovalWorkflow, Employee, Department, LeaveTypePolicy } from '@/types/hrms'
+import SearchSelect from '@/components/forms/SearchSelect.vue'
 import type { ApiError } from '@/services/apiClient'
 import { useMoney } from '@/composables/useMoney'
 import { usePermissions } from '@/composables/usePermissions'
@@ -43,6 +44,11 @@ const canDeleteAdmin = computed(() => can('admin', 'delete'))
 
 const { data: company } = useApiQuery<CompanyInfo>(hrmsApi.endpoints.getCompany)
 const { formatMoney } = useMoney()
+// Leave workflows can apply to chosen leave types (none chosen = all).
+const { data: leavePolicies } = useApiQuery<LeaveTypePolicy[]>(hrmsApi.endpoints.getLeavePolicies)
+const leaveTypeOptions = computed(() => (leavePolicies.value || []).map((p) => ({ value: p.id, label: p.name })))
+const leaveTypeNames = (ids?: string[]) =>
+  ids?.length ? ids.map((id) => leavePolicies.value?.find((p) => p.id === id)?.name).filter(Boolean).join(', ') : 'All leave types'
 const { data: branches } = useApiQuery<Branch[]>(hrmsApi.endpoints.getBranches)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
 const { data: roles } = useApiQuery<RolePermission[]>(hrmsApi.endpoints.getRoles)
@@ -108,22 +114,23 @@ const saveCompany = async () => {
 // ---- Approval workflows (create / rename / activate / delete)
 const workflowModules = ['Leave', 'WFH', 'Expense', 'Promotion', 'Resignation', 'Requisition'] as const
 const isWorkflowModalOpen = ref(false)
-const wfForm = ref({ id: '', name: '', module: 'Leave' as ApprovalWorkflow['module'], status: 'Active' as ApprovalWorkflow['status'], firstApprover: 'Reporting Manager' })
+const wfForm = ref({ id: '', name: '', module: 'Leave' as ApprovalWorkflow['module'], status: 'Active' as ApprovalWorkflow['status'], firstApprover: 'Reporting Manager', leaveTypeIds: [] as string[] })
 const wfError = ref('')
 const openWorkflowModal = (wf?: ApprovalWorkflow) => {
   wfError.value = ''
   wfForm.value = wf
-    ? { id: wf.id, name: wf.workflowName, module: wf.module, status: wf.status, firstApprover: '' }
-    : { id: '', name: '', module: 'Leave', status: 'Active', firstApprover: 'Reporting Manager' }
+    ? { id: wf.id, name: wf.workflowName, module: wf.module, status: wf.status, firstApprover: '', leaveTypeIds: [...(wf.leaveTypeIds || [])] }
+    : { id: '', name: '', module: 'Leave', status: 'Active', firstApprover: 'Reporting Manager', leaveTypeIds: [] }
   isWorkflowModalOpen.value = true
 }
 const saveWorkflow = async () => {
   const f = wfForm.value
   if (!f.name.trim()) return (wfError.value = 'Workflow name is required')
+  const leaveTypes = f.module === 'Leave' ? f.leaveTypeIds : []
   const { error } = f.id
-    ? await updateWorkflow({ id: f.id, updates: { workflowName: f.name.trim(), module: f.module, status: f.status } })
+    ? await updateWorkflow({ id: f.id, updates: { workflowName: f.name.trim(), module: f.module, status: f.status, leaveTypeIds: leaveTypes } })
     : await addWorkflow({
-        workflowName: f.name.trim(), module: f.module, status: f.status,
+        workflowName: f.name.trim(), module: f.module, status: f.status, leaveTypeIds: leaveTypes,
         levels: [{ level: 1, approverRole: f.firstApprover, description: `${f.firstApprover} verification and sign-off` }],
       })
   if (error) return (wfError.value = (error as ApiError).data || 'Could not save the workflow')
@@ -926,6 +933,9 @@ const handleCreateRole = async () => {
             <span class="text-xs text-[#0e6db3] dark:text-[#38a5e4] font-semibold">
               Module: {{ wf.module }} • {{ wf.levels.length }} Approval Tiers
             </span>
+            <p v-if="wf.module === 'Leave'" class="text-[11px] text-slate-500 dark:text-slate-400" data-workflow-leave-types>
+              Applies to: {{ leaveTypeNames(wf.leaveTypeIds) }}
+            </p>
           </div>
 
           <div v-if="canEditAdmin || canDeleteAdmin" class="flex items-center gap-1.5 self-start sm:self-auto">
@@ -1079,6 +1089,14 @@ const handleCreateRole = async () => {
               <option v-for="r in approverRoleOptions" :key="r" :value="r">{{ r }}</option>
             </select>
             <p class="mt-1 text-slate-400">Add more levels from the workflow card after saving.</p>
+          </div>
+          <div v-if="wfForm.module === 'Leave'" data-workflow-leave-type-picker>
+            <label for="wf-leave-types" class="block text-slate-700 dark:text-slate-300 font-medium mb-1">Leave types</label>
+            <SearchSelect
+              id="wf-leave-types" v-model="wfForm.leaveTypeIds" multiple :options="leaveTypeOptions"
+              placeholder="All leave types — or pick some"
+            />
+            <p class="mt-1 text-slate-400">A workflow for a leave type is used before one for all leave types.</p>
           </div>
           <p v-if="wfForm.module !== 'Leave'" class="text-amber-600">Only Leave workflows route approvals today; other modules are stored for later use.</p>
           <p v-if="wfError" class="text-rose-600 font-medium">{{ wfError }}</p>

@@ -77,6 +77,8 @@ export interface ApprovalWorkflow {
     approverRole: string
     description: string
   }[]
+  /** Leave workflows: the leave types they apply to (empty = all). */
+  leaveTypeIds?: string[]
   status: 'Active' | 'Draft'
 }
 
@@ -417,6 +419,9 @@ export interface LeaveTypePolicy {
   encashable?: boolean
   /** Per year; empty = no limit. */
   maxEncashDays?: number | null
+  /** Who can apply: empty = everyone. */
+  applicableGender?: 'Male' | 'Female' | null
+  applicableMaritalStatus?: 'Married' | null
   // Used when no Leave approval workflow is active (HR Administration -> Approval Workflows).
   approvalFlow?: 'Manager only' | 'Manager, then HR' | 'HR only'
 }
