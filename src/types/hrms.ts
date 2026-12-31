@@ -181,6 +181,8 @@ export interface Employee {
   dateOfBirth?: string
   gender?: 'Male' | 'Female' | 'Non-binary' | 'Other' | 'Prefer not to say'
   anniversaryDate?: string
+  /** "Set status" while in force (Out of office, Do not disturb, ...). */
+  workStatus?: WorkStatus
   address?: string
   emergencyContact?: string | {
     name: string
@@ -962,4 +964,25 @@ export interface ProfileChangeRequest {
   canAct: boolean
   rejectionReason?: string
   waitingFor?: string
+}
+
+export type WorkStatusCode = 'out_of_office' | 'dnd' | 'in_meeting' | 'on_break' | 'travelling' | 'sick'
+export interface WorkStatus { code: WorkStatusCode; label: string; note?: string; until?: string }
+
+/** Dashboard "Who's out": on leave, out of office, WFH / on duty. */
+export interface WhosOut {
+  date: string
+  total: number
+  people: {
+    employeeId: string
+    employeeName: string
+    designation: string
+    department: string
+    avatarUrl?: string
+    kind: 'leave' | 'out_of_office' | 'sick' | 'travelling' | 'on_duty' | 'wfh'
+    label: string
+    detail?: string
+    note?: string
+    isMe?: boolean
+  }[]
 }

@@ -497,6 +497,13 @@ const probationLabel = computed(() => {
                 >
                   {{ employee.status }}
                 </span>
+                <span
+                  v-if="employee.workStatus" data-work-status
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300"
+                  :title="employee.workStatus.until ? `Until ${new Date(employee.workStatus.until).toLocaleString()}` : ''"
+                >
+                  {{ employee.workStatus.label }}<template v-if="employee.workStatus.note"> · {{ employee.workStatus.note }}</template>
+                </span>
               </div>
 
               <p class="text-sm font-medium text-slate-700 dark:text-slate-300 mt-1 flex flex-wrap items-center gap-x-2">

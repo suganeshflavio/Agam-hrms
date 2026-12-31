@@ -28,6 +28,7 @@ import type { HRMSStats, LeaveRequest, AttendanceRecord, Employee } from '@/type
 import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
 import CelebrationsCard from '@/components/updates/CelebrationsCard.vue'
 import ProfileChangeRequests from '@/components/employees/ProfileChangeRequests.vue'
+import WhosOutCard from '@/components/updates/WhosOutCard.vue'
 const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
@@ -222,9 +223,10 @@ const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
     <!-- Profile edits waiting for this user's approval (reporting manager or HR) -->
     <ProfileChangeRequests mode="approvals" />
 
-    <!-- Latest company announcements and this week's celebrations -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <AnnouncementsPanel class="lg:col-span-2" :limit="3" compact @view-all="router.push('/updates')" />
+    <!-- Who's out today, latest company announcements and this week's celebrations -->
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <WhosOutCard />
+      <AnnouncementsPanel :limit="3" compact @view-all="router.push('/updates')" />
       <CelebrationsCard />
     </div>
 

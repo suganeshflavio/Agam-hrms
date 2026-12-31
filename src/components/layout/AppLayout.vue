@@ -26,6 +26,7 @@ import {
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
+import StatusMenu from '@/components/layout/StatusMenu.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import AppLogo from '@/components/common/AppLogo.vue'
 import ZohoAuthLogo from '@/components/common/ZohoAuthLogo.vue'
@@ -348,6 +349,7 @@ const handleLogout = () => {
         <div class="flex-1"></div>
 
         <div class="flex items-center gap-3">
+          <StatusMenu />
           <ThemeToggle />
           <div class="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
           <RefreshButton compact label="Refresh this page" />
