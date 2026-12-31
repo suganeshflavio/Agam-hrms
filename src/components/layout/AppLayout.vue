@@ -22,7 +22,6 @@ import {
   Network,
   SlidersHorizontal,
   ChevronDown,
-  Home,
   DoorOpen,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
@@ -80,7 +79,6 @@ const navEntries = computed<NavEntry[]>(() => {
         { name: 'Org Chart', path: '/org-chart', icon: Network },
         (can('attendance') || selfService) && { name: 'Attendance & Shifts', path: '/attendance', icon: Clock },
         (can('leaves') || selfService) && { name: 'Leave Management', path: '/leaves', icon: CalendarCheck },
-        selfService && { name: 'Work From Home', path: '/work-from-home', icon: Home },
         selfService && { name: 'Resignation', path: '/resignation', icon: DoorOpen },
       ]),
     },

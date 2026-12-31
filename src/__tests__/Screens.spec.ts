@@ -316,7 +316,7 @@ describe('Screens backed by the API', () => {
     expect(savedDrafts()).toHaveLength(0)
   })
 
-  it('applies for work from home from its own page', async () => {
+  it('applies for work from home from Attendance › Requests & Approvals', async () => {
     const fetchMock = stubBackend({
       'POST /app/remote_work': {
         id: '1', employeeId: '11', employeeName: 'Tester', fromDate: '2026-11-23', toDate: '2026-11-24', days: 2,
@@ -324,7 +324,7 @@ describe('Screens backed by the API', () => {
       },
     })
     signIn(makeUser('General Employee'))
-    wrapper = await mountAt('/work-from-home')
+    wrapper = await mountAt('/attendance?tab=approvals&sub=wfh')
     await wrapper.findAll('button').find((b) => b.text().includes('Apply Work From Home'))!.trigger('click')
     await settle()
 
@@ -422,7 +422,8 @@ describe('Screens backed by the API', () => {
 
     await wrapper.findAll('button').find((b) => b.text().includes('Apply work from home'))!.trigger('click')
     await settle()
-    expect(router.currentRoute.value.path).toBe('/work-from-home')
+    expect(router.currentRoute.value.path).toBe('/attendance')
+    expect(router.currentRoute.value.query.sub).toBe('wfh')
     expect(wrapper.text()).toContain('Apply Work From Home')
   })
 
@@ -1202,7 +1203,7 @@ describe('Screens backed by the API', () => {
   it('hides Work From Home and Resignation when the role has self-service switched off', async () => {
     stubBackend()
     signIn(makeUser('General Employee', {}, { self_service: { view: false, create: false, edit: false } }))
-    wrapper = await mountAt('/work-from-home')
+    wrapper = await mountAt('/resignation')
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.find('nav').text()).not.toContain('Work From Home')
     expect(wrapper.find('nav').text()).not.toContain('Resignation')

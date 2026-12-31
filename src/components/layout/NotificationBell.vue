@@ -78,7 +78,7 @@ const destination = (n: AppNotification): string | null => {
   const projectId = n.data?.project_id
   switch (n.record_type) {
     case 'LeaveRequest': return '/leaves'
-    case 'RemoteWorkRequest': return approver ? '/attendance?tab=approvals&sub=wfh' : '/work-from-home'
+    case 'RemoteWorkRequest': return '/attendance?tab=approvals&sub=wfh'
     case 'AttendanceCorrection': return approver ? '/attendance?tab=approvals&sub=regularizations' : '/attendance'
     case 'Resignation':
       if (n.category === 'exit') return `/exits?id=${n.record_id}`

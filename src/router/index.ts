@@ -16,7 +16,6 @@ import OnboardingView from '@/views/OnboardingView.vue'
 import AttendanceView from '@/views/AttendanceView.vue'
 import LeaveView from '@/views/LeaveView.vue'
 import PayrollView from '@/views/PayrollView.vue'
-import WorkFromHomeView from '@/views/WorkFromHomeView.vue'
 import ResignationView from '@/views/ResignationView.vue'
 import DepartmentsView from '@/views/DepartmentsView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
@@ -154,10 +153,10 @@ const router = createRouter({
       meta: { requiresAuth: true, permission: 'payroll', feature: 'payroll' },
     },
     {
+      // Work from home lives in Attendance › Requests & Approvals.
       path: '/work-from-home',
       name: 'work-from-home',
-      component: WorkFromHomeView,
-      meta: { requiresAuth: true, permission: 'self_service' },
+      redirect: (to) => ({ path: '/attendance', query: { tab: 'approvals', sub: 'wfh', ...(typeof to.query.date === 'string' ? { date: to.query.date } : {}) } }),
     },
     {
       path: '/resignation',
@@ -172,7 +171,7 @@ const router = createRouter({
       redirect: (to) => {
         const date = typeof to.query.date === 'string' ? { date: to.query.date } : {}
         switch (to.query.tab) {
-          case 'wfh': return { path: '/work-from-home', query: date }
+          case 'wfh': return { path: '/attendance', query: { tab: 'approvals', sub: 'wfh', ...date } }
           case 'resignation': return '/resignation'
           case 'leaves': return '/leaves'
           case 'attendance': return '/attendance'
