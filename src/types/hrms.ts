@@ -997,4 +997,9 @@ export interface OrgChartPerson {
   managerId?: string
   workStatus?: WorkStatus
   isMe?: boolean
+  /** Work details shown when the person is clicked (no personal details). */
+  employeeCode?: string
+  email?: string
+  location?: string
+  joinedOn?: string
 }
