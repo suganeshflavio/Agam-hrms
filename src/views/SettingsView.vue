@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Award, Building, CalendarCheck, CheckCircle2, Clock, GitBranch, MapPin, Megaphone, Network, ShieldCheck, SlidersHorizontal,
+  Award, Banknote, Building, CalendarCheck, CheckCircle2, Clock, GitBranch, MapPin, Megaphone, Network, ShieldCheck, SlidersHorizontal,
 } from '@lucide/vue'
 import AdminView from '@/views/AdminView.vue'
 import { apiRequest, type ApiError } from '@/services/apiClient'
@@ -42,6 +42,7 @@ const sectionLabel = computed(() => SECTIONS.flatMap((g) => g.items).find((i) =>
 const pick = (id: Section) => router.replace({ query: { ...route.query, section: id } })
 interface CompanySettings {
   leave?: { encashment_enabled?: boolean }
+  payroll?: { module_enabled?: boolean }
   attendance?: { late_regularizations_per_month?: number | null }
 }
 
@@ -53,11 +54,12 @@ const saving = ref(false)
 const loadError = ref('')
 const saveError = ref('')
 const saved = ref('')
-const form = reactive({ encashmentEnabled: true, lateLimitOn: false, lateLimit: 3 as number | '' })
+const form = reactive({ payrollEnabled: false, encashmentEnabled: true, lateLimitOn: false, lateLimit: 3 as number | '' })
 
 onMounted(async () => {
   try {
     const s = await apiRequest<CompanySettings>('/administration/company/settings')
+    form.payrollEnabled = s.payroll?.module_enabled === true
     form.encashmentEnabled = s.leave?.encashment_enabled !== false
     const late = s.attendance?.late_regularizations_per_month
     form.lateLimitOn = late != null
@@ -83,6 +85,7 @@ const save = async () => {
       method: 'PATCH',
       body: {
         settings: {
+          payroll: { module_enabled: form.payrollEnabled },
           leave: { encashment_enabled: form.encashmentEnabled },
           attendance: { late_regularizations_per_month: form.lateLimitOn ? limit : null },
         },
@@ -141,6 +144,21 @@ const card = 'rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 
         <p v-if="loading" class="text-sm text-slate-400">Loading settings…</p>
         <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
         <form v-else class="space-y-4" @submit.prevent="save">
+          <section :class="card" data-setting="payroll">
+            <div class="flex items-start gap-4">
+              <span class="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0"><Banknote class="w-5 h-5" /></span>
+              <div class="flex-1 min-w-0">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-white">Payroll module</h2>
+                <p class="text-xs text-slate-500 mt-0.5">When off, the Payroll &amp; Tax menu, payroll runs and payslips are hidden for everyone. Salaries on employee records are kept.</p>
+              </div>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                <input v-model="form.payrollEnabled" type="checkbox" role="switch" class="peer sr-only" :disabled="!canEdit" aria-label="Payroll module" />
+                <span class="relative w-10 h-6 rounded-full bg-slate-300 dark:bg-slate-700 peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
+                {{ form.payrollEnabled ? 'On' : 'Off' }}
+              </label>
+            </div>
+          </section>
+
           <section :class="card" data-setting="encashment">
             <div class="flex items-start gap-4">
               <span class="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0"><CalendarCheck class="w-5 h-5" /></span>

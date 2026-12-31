@@ -16,7 +16,8 @@ import OnboardingView from '@/views/OnboardingView.vue'
 import AttendanceView from '@/views/AttendanceView.vue'
 import LeaveView from '@/views/LeaveView.vue'
 import PayrollView from '@/views/PayrollView.vue'
-import SelfServiceView from '@/views/SelfServiceView.vue'
+import WorkFromHomeView from '@/views/WorkFromHomeView.vue'
+import ResignationView from '@/views/ResignationView.vue'
 import DepartmentsView from '@/views/DepartmentsView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
@@ -149,13 +150,37 @@ const router = createRouter({
       path: '/payroll',
       name: 'payroll',
       component: PayrollView,
-      meta: { requiresAuth: true, permission: 'payroll' },
+      // Settings › General › Payroll module must be on.
+      meta: { requiresAuth: true, permission: 'payroll', feature: 'payroll' },
     },
     {
+      path: '/work-from-home',
+      name: 'work-from-home',
+      component: WorkFromHomeView,
+      meta: { requiresAuth: true, permission: 'self_service' },
+    },
+    {
+      path: '/resignation',
+      name: 'resignation',
+      component: ResignationView,
+      meta: { requiresAuth: true, permission: 'self_service' },
+    },
+    {
+      // Self-Service was folded into the other menus: old links land on the right page.
       path: '/self-service',
       name: 'self-service',
-      component: SelfServiceView,
-      meta: { requiresAuth: true, permission: 'self_service' },
+      redirect: (to) => {
+        const date = typeof to.query.date === 'string' ? { date: to.query.date } : {}
+        switch (to.query.tab) {
+          case 'wfh': return { path: '/work-from-home', query: date }
+          case 'resignation': return '/resignation'
+          case 'leaves': return '/leaves'
+          case 'attendance': return '/attendance'
+          case 'announcements':
+          case 'policies': return '/updates'
+          default: return '/'
+        }
+      },
     },
     {
       path: '/todos',
@@ -219,6 +244,11 @@ router.beforeEach((to) => {
   // Everyone may open their own 360° profile, whatever their module access.
   if (to.name === 'employee-profile' && user?.employeeId && String(to.params.id) === String(user.employeeId)) {
     return true
+  }
+
+  // Company switches (Settings › General), e.g. the Payroll module.
+  if (to.meta.feature === 'payroll' && user?.features?.payroll !== true) {
+    return '/'
   }
 
   // Module access from Roles & Permissions (Read = can open the page)

@@ -13,12 +13,19 @@ describe('Roles & Permissions drive access', () => {
 
   it('opens only the pages a custom role can read', async () => {
     stubBackend()
-    signIn(makeUser('General Employee', { role: 'General Employee' }, { payroll: { view: true } }))
+    signIn(makeUser('General Employee', { role: 'General Employee', features: { payroll: true } }, { payroll: { view: true } }))
     await router.push('/payroll')
     expect(router.currentRoute.value.path).toBe('/payroll')
     await router.push('/admin')
     expect(router.currentRoute.value.path).toBe('/')
     await router.push('/employees')
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('keeps /payroll closed while the company has payroll switched off', async () => {
+    stubBackend()
+    signIn(makeUser('Super Admin'))
+    await router.push('/payroll')
     expect(router.currentRoute.value.path).toBe('/')
   })
 

@@ -300,7 +300,7 @@ const tooltip = (d: Day) =>
 
 // ---- Quick actions (own calendar)
 const applyLeave = () => router.push('/leaves')
-const applyWfh = () => router.push({ path: '/self-service', query: { tab: 'wfh' } })
+const applyWfh = () => router.push('/work-from-home')
 const regularizeSelected = () => {
   if (canRequest.value) openForm()
 }
@@ -367,7 +367,7 @@ const popRegularize = () => {
   nextTick(() => detailsEl.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
 }
 const popLeave = (date: string) => router.push({ path: '/leaves', query: { apply: date } })
-const popWfh = (date: string) => router.push({ path: '/self-service', query: { tab: 'wfh', date } })
+const popWfh = (date: string) => router.push({ path: '/work-from-home', query: { date } })
 const popLabel = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' })
 

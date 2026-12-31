@@ -29,6 +29,7 @@ import AnnouncementsPanel from '@/components/updates/AnnouncementsPanel.vue'
 import CelebrationsCard from '@/components/updates/CelebrationsCard.vue'
 import ProfileChangeRequests from '@/components/employees/ProfileChangeRequests.vue'
 import WhosOutCard from '@/components/updates/WhosOutCard.vue'
+import MyLeaveBalance from '@/components/dashboard/MyLeaveBalance.vue'
 const router = useRouter()
 
 // Access follows HR Administration -> Roles & Permissions.
@@ -219,6 +220,9 @@ const handleReject = (req: LeaveRequest) => decideLeave(req, 'Rejected')
         </div>
       </div>
     </div>
+
+    <!-- My leave balance (what Self-Service used to show) -->
+    <MyLeaveBalance v-if="hasEmployeeProfile" />
 
     <!-- Profile edits waiting for this user's approval (reporting manager or HR) -->
     <ProfileChangeRequests mode="approvals" />

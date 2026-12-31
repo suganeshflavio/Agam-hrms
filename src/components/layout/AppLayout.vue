@@ -4,8 +4,6 @@ import { useRoute, useRouter, RouterLink } from 'vue-router'
 import {
   LayoutDashboard,
   Users,
-  UserCheck,
-  ListTodo,
   FolderKanban,
   Clock,
   CalendarCheck,
@@ -24,6 +22,8 @@ import {
   Network,
   SlidersHorizontal,
   ChevronDown,
+  Home,
+  DoorOpen,
 } from '@lucide/vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
@@ -57,10 +57,12 @@ const can = (module: string, action: 'view' = 'view') =>
 
 // Menu visibility follows HR Administration -> Roles & Permissions (the
 // "Read" column), sent by the backend and refreshed without re-login.
-// Own attendance, leave and self-service only need an employee profile.
+// Own attendance, leave, WFH and resignation only need an employee profile
+// (and the Employee Self-Service row in Roles & Permissions).
 // Odoo-style: a short list of apps; related pages sit in an expandable group.
 interface NavLink { name: string; path: string; icon: unknown }
 interface NavEntry extends Partial<NavLink> { name: string; icon: unknown; children?: NavLink[] }
+const payrollOn = computed(() => authUser.value?.features?.payroll === true)
 const navEntries = computed<NavEntry[]>(() => {
   const hasEmployeeProfile = !!authUser.value?.employeeId
   const myProfile = `/employees/${authUser.value?.employeeId}`
@@ -70,27 +72,23 @@ const navEntries = computed<NavEntry[]>(() => {
   const entries: NavEntry[] = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     {
+      // Everything about people and their own requests sits under Employees.
       name: 'Employees', icon: Users,
       children: keep<NavLink>([
         can('employees') && { name: 'Onboarding', path: '/employees', icon: Users },
         hasEmployeeProfile && { name: 'My Profile', path: myProfile, icon: IdCard },
         { name: 'Org Chart', path: '/org-chart', icon: Network },
+        (can('attendance') || selfService) && { name: 'Attendance & Shifts', path: '/attendance', icon: Clock },
+        (can('leaves') || selfService) && { name: 'Leave Management', path: '/leaves', icon: CalendarCheck },
+        selfService && { name: 'Work From Home', path: '/work-from-home', icon: Home },
+        selfService && { name: 'Resignation', path: '/resignation', icon: DoorOpen },
       ]),
     },
     ...keep<NavEntry>([
-      (can('attendance') || selfService) && { name: 'Attendance & Shifts', path: '/attendance', icon: Clock },
-      (can('leaves') || selfService) && { name: 'Leave Management', path: '/leaves', icon: CalendarCheck },
-      can('payroll') && { name: 'Payroll & Tax', path: '/payroll', icon: Banknote },
-    ]),
-    {
-      name: 'Self-Service', icon: UserCheck,
-      children: keep<NavLink>([
-        selfService && { name: 'Employee Self-Service', path: '/self-service', icon: UserCheck },
-        hasEmployeeProfile && { name: 'My Tasks', path: '/todos', icon: ListTodo },
-      ]),
-    },
-    ...keep<NavEntry>([
-      can('projects') && { name: 'Projects', path: '/projects', icon: FolderKanban },
+      // Settings › General › Payroll module.
+      payrollOn.value && can('payroll') && { name: 'Payroll & Tax', path: '/payroll', icon: Banknote },
+      // One menu for My Tasks and Projects (tabs on the page).
+      (hasEmployeeProfile || can('projects')) && { name: 'Projects & Tasks', path: hasEmployeeProfile ? '/todos' : '/projects', icon: FolderKanban },
       { name: 'Announcements', path: '/updates', icon: Megaphone },
       (can('attendance') || !!authUser.value?.managesTeam) && { name: 'Reports', path: '/reports', icon: BarChart3 },
       // HR Administration lives inside Settings.
@@ -115,6 +113,8 @@ const isActive = (path: string) => {
   // Your own profile highlights "My Profile", not the Onboarding list.
   const myProfile = `/employees/${authUser.value?.employeeId}`
   if (route.path === myProfile) return path === myProfile
+  // Projects & Tasks covers both /todos and /projects.
+  if (path === '/todos' || path === '/projects') return route.path.startsWith('/todos') || route.path.startsWith('/projects')
   // HR Administration (/admin) is a part of Settings.
   if (path === '/settings' && route.path.startsWith('/admin')) return true
   return route.path.startsWith(path)

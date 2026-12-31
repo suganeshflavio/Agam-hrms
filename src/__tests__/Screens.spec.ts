@@ -316,7 +316,7 @@ describe('Screens backed by the API', () => {
     expect(savedDrafts()).toHaveLength(0)
   })
 
-  it('applies for work from home from self-service', async () => {
+  it('applies for work from home from its own page', async () => {
     const fetchMock = stubBackend({
       'POST /app/remote_work': {
         id: '1', employeeId: '11', employeeName: 'Tester', fromDate: '2026-11-23', toDate: '2026-11-24', days: 2,
@@ -324,9 +324,7 @@ describe('Screens backed by the API', () => {
       },
     })
     signIn(makeUser('General Employee'))
-    wrapper = await mountAt('/self-service')
-    await wrapper.findAll('button').find((b) => b.text().includes('Work From Home') && !b.text().includes('Apply'))!.trigger('click')
-    await settle()
+    wrapper = await mountAt('/work-from-home')
     await wrapper.findAll('button').find((b) => b.text().includes('Apply Work From Home'))!.trigger('click')
     await settle()
 
@@ -424,8 +422,7 @@ describe('Screens backed by the API', () => {
 
     await wrapper.findAll('button').find((b) => b.text().includes('Apply work from home'))!.trigger('click')
     await settle()
-    expect(router.currentRoute.value.path).toBe('/self-service')
-    expect(router.currentRoute.value.query.tab).toBe('wfh')
+    expect(router.currentRoute.value.path).toBe('/work-from-home')
     expect(wrapper.text()).toContain('Apply Work From Home')
   })
 
@@ -488,8 +485,8 @@ describe('Screens backed by the API', () => {
     wrapper = await mountAt('/todos')
 
     const nav = wrapper.find('nav').exists() ? wrapper.find('nav').text() : wrapper.text()
-    expect(nav).toContain('My Tasks')
-    expect(nav).not.toContain('Projects') // employees reach their projects from My Tasks
+    expect(nav).toContain('Projects & Tasks') // one menu entry; employees land on My Tasks
+    expect(wrapper.find('nav a[href="/todos"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Assigned by me')
     expect(wrapper.text()).not.toContain('Personal')
 
@@ -784,9 +781,7 @@ describe('Screens backed by the API', () => {
       'POST /app/resignations': { id: '1', employeeId: '11', employeeName: 'Tester', employeeCode: 'T-1', department: 'Eng', designation: 'Dev', submittedOn: '2026-11-20', proposedLastDay: '2026-12-20', noticeDays: 30, reason: 'Moving cities', status: 'Pending', canWithdraw: true },
     })
     signIn(makeUser('General Employee'))
-    wrapper = await mountAt('/self-service')
-    await wrapper.findAll('button').find((b) => b.text().includes('Resignation'))!.trigger('click')
-    await settle()
+    wrapper = await mountAt('/resignation')
     expect(wrapper.text()).toContain('notice period: 30 days')
 
     const form = wrapper.find('form')
@@ -923,8 +918,8 @@ describe('Screens backed by the API', () => {
       await settle()
       expect(hasPatch('/app/regularizations/61')).toBe(true)
 
-      // 4. Self-Service Resignation Approve
-      await router.push('/self-service?tab=resignation')
+      // 4. Resignation Approve
+      await router.push('/resignation')
       await settle()
       await wrapper.findAll('button').find((b) => b.text().trim() === 'Approve')!.trigger('click')
       await settle()
@@ -1204,12 +1199,13 @@ describe('Screens backed by the API', () => {
     await settle()
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/app/resignations/12') && (init as RequestInit).method === 'PATCH')).toBe(true)
   })
-  it('hides Employee Self-Service when the role has it switched off', async () => {
+  it('hides Work From Home and Resignation when the role has self-service switched off', async () => {
     stubBackend()
     signIn(makeUser('General Employee', {}, { self_service: { view: false, create: false, edit: false } }))
-    wrapper = await mountAt('/self-service')
+    wrapper = await mountAt('/work-from-home')
     expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.find('nav').text()).not.toContain('Employee Self-Service')
+    expect(wrapper.find('nav').text()).not.toContain('Work From Home')
+    expect(wrapper.find('nav').text()).not.toContain('Resignation')
   })
   it('lists resignations under Attendance → Requests & Approvals', async () => {
     const pending = {
@@ -1236,7 +1232,7 @@ describe('Screens backed by the API', () => {
         incomeTaxTds: 0, medicalInsurance: 0, grossEarnings: 55000, totalDeductions: 1800, netPay: 53200 },
     }
     stubBackend({ 'GET /app/payslips': [slip] })
-    signIn(makeUser('Super Admin'))
+    signIn(makeUser('Super Admin', { features: { payroll: true } }))
     wrapper = await mountAt('/payroll')
     await wrapper.findAll('button').find((b) => b.text() === 'Inspect')!.trigger('click')
     await settle()

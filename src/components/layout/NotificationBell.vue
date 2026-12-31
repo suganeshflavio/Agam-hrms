@@ -5,7 +5,7 @@ import { BadgeCheck, Bell, CheckCheck, CheckCircle2, ClipboardCheck, Clock, Fold
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import { store } from '@/redux/store'
-import { useApiMutation, useApiQuery } from '@/redux/vueAdapter'
+import { useApiMutation, useApiQuery, useAppSelector } from '@/redux/vueAdapter'
 import { onReturnFromIdle, shouldPoll } from '@/services/activity'
 import type { AppNotification } from '@/types/notifications'
 
@@ -70,22 +70,25 @@ const look = (n: AppNotification) => LOOK[n.category] || { icon: Bell, cls: 'bg-
 
 // Where a notification takes you: approvers go to where they approve,
 // requesters to where they track their request.
+const sessionUser = useAppSelector((st) => st.auth.user)
+const myProfile = () => (sessionUser.value?.employeeId ? `/employees/${sessionUser.value.employeeId}` : '/')
 const destination = (n: AppNotification): string | null => {
   // HR's "new request" notices open the approval screens too.
   const approver = n.category === 'approval_requested' || n.category === 'request_submitted'
   const projectId = n.data?.project_id
   switch (n.record_type) {
     case 'LeaveRequest': return '/leaves'
-    case 'RemoteWorkRequest': return approver ? '/attendance?tab=approvals&sub=wfh' : '/self-service?tab=wfh'
+    case 'RemoteWorkRequest': return approver ? '/attendance?tab=approvals&sub=wfh' : '/work-from-home'
     case 'AttendanceCorrection': return approver ? '/attendance?tab=approvals&sub=regularizations' : '/attendance'
     case 'Resignation':
       if (n.category === 'exit') return `/exits?id=${n.record_id}`
-      return approver ? '/attendance?tab=approvals&sub=resignations' : '/self-service?tab=resignation'
-    case 'ProfileChangeRequest': return '/self-service'
+      return approver ? '/attendance?tab=approvals&sub=resignations' : '/resignation'
+    // Approvers decide on the dashboard; the employee sees it on their profile.
+    case 'ProfileChangeRequest': return approver ? '/' : myProfile()
     case 'PayrollRun': return '/payroll'
     case 'Project': return `/projects/${n.record_id}`
     case 'Todo': return '/todos'
-    case 'EmployeeDocument': return '/self-service'
+    case 'EmployeeDocument': return myProfile()
     case 'Announcement': return '/updates'
     case 'CompanyPolicy': return '/updates'
     case 'AttendanceRecord': return '/attendance'

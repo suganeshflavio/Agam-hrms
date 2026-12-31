@@ -34,7 +34,7 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
-import { useApiQuery, useApiMutation, useAppDispatch } from '@/redux/vueAdapter'
+import { useApiQuery, useApiMutation, useAppDispatch, useAppSelector } from '@/redux/vueAdapter'
 import { apiBlob, apiRequest, type ApiError } from '@/services/apiClient'
 import AddEmployeeWizard from '@/components/employees/AddEmployeeWizard.vue'
 import EmployeeBackground from '@/components/employees/EmployeeBackground.vue'
@@ -60,7 +60,9 @@ const { data: employees } = useApiQuery<Employee[]>(hrmsApi.endpoints.getEmploye
 const { data: departments } = useApiQuery<Department[]>(hrmsApi.endpoints.getDepartments)
 const { data: designations } = useApiQuery<Designation[]>(hrmsApi.endpoints.getDesignations)
 const { data: grades } = useApiQuery<Grade[]>(hrmsApi.endpoints.getGrades)
-const { data: payslips } = useApiQuery<Payslip[]>(hrmsApi.endpoints.getPayslips)
+// Payslips only while Settings › General › Payroll module is on.
+const authUserForPayroll = useAppSelector((st) => st.auth.user)
+const { data: payslips } = useApiQuery<Payslip[]>(hrmsApi.endpoints.getPayslips, undefined, { skip: () => authUserForPayroll.value?.features?.payroll !== true })
 const { data: company } = useApiQuery<CompanyInfo>(hrmsApi.endpoints.getCompany)
 const { formatMoney, currencySymbol } = useMoney()
 
@@ -877,7 +879,7 @@ const probationLabel = computed(() => {
             </div>
           </div>
 
-          <p v-if="!latestPayslip" class="text-xs text-slate-400">No payslip yet — the monthly breakdown appears after the first payroll run.</p>
+          <p v-if="!latestPayslip" class="text-xs text-slate-400">{{ authUserForPayroll?.features?.payroll === true ? 'No payslip yet — the monthly breakdown appears after the first payroll run.' : 'Payroll is turned off, so there is no monthly payslip breakdown.' }}</p>
           <p v-else class="text-xs text-slate-400">From the {{ latestPayslip.monthYear }} payslip.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">

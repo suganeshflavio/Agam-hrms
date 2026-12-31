@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { ArrowRight, CalendarRange, FolderKanban, ListTodo, Plus, Users } from '@lucide/vue'
 import { hrmsApi } from '@/redux/api/hrmsApi'
 import { useApiQuery } from '@/redux/vueAdapter'
+import WorkTabs from '@/components/work/WorkTabs.vue'
 import { usePermissions } from '@/composables/usePermissions'
 import type { Project, ProjectStatus, Todo } from '@/types/hrms'
 import ProjectFormModal from '@/components/work/ProjectFormModal.vue'
@@ -45,7 +46,8 @@ const { page, pageItems, total, pageSize, needed } = usePaged(list, 12)
 <template>
   <div class="space-y-5 max-w-7xl mx-auto">
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-      <div>
+      <div class="space-y-3">
+        <WorkTabs />
         <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Projects</h1>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Teams, timelines and task boards</p>
       </div>

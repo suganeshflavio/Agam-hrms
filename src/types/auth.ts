@@ -60,7 +60,7 @@ export interface AuthUser {
   /** The user's own "Set status". */
   workStatus?: import('./hrms').WorkStatus
   /** Company switches (Settings). */
-  features?: { leaveEncashment?: boolean }
+  features?: { leaveEncashment?: boolean; payroll?: boolean }
 }
 
 export interface AuthState {
