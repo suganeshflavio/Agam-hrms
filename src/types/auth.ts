@@ -31,6 +31,7 @@ export interface UserPermission {
     | 'exit'
     | 'master-data'
     | 'self_service'
+    | 'announcements'
   actions: PermissionAction
 }
 

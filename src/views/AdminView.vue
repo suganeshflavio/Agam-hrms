@@ -775,10 +775,14 @@ const handleCreateRole = async () => {
                   <p v-if="perm.module === 'Employee Self-Service'" class="text-[10px] font-normal text-slate-400 mt-0.5">
                     Read: own profile, attendance, leave, payslips · Write: punch, leave / WFH / regularization / resignation requests
                   </p>
+                  <p v-else-if="perm.module === 'Announcements'" class="text-[10px] font-normal text-slate-400 mt-0.5">
+                    Everyone reads announcements · Write: post and edit · Delete: remove
+                  </p>
                 </td>
 
-                <!-- Read Action Checkbox -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- Read Action Checkbox (everyone reads announcements) -->
+                <td v-if="perm.module === 'Announcements'" class="py-3.5 px-4 text-center text-slate-300" title="Everyone can read announcements">✓</td>
+                <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
                       type="checkbox"
@@ -817,8 +821,8 @@ const handleCreateRole = async () => {
                   </label>
                 </td>
 
-                <!-- Approve Action Checkbox (not used by Employee Self-Service) -->
-                <td v-if="perm.module === 'Employee Self-Service'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
+                <!-- Approve Action Checkbox (not used by Employee Self-Service or Announcements) -->
+                <td v-if="perm.module === 'Employee Self-Service' || perm.module === 'Announcements'" class="py-3.5 px-4 text-center text-slate-300" title="Not applicable">–</td>
                 <td v-else class="py-3.5 px-4 text-center">
                   <label class="inline-flex items-center justify-center cursor-pointer">
                     <input
