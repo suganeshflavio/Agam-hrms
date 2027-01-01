@@ -62,11 +62,13 @@ const shift = (days: number) => {
 }
 const todayIso = iso(new Date())
 const showForm = ref(false)
-const form = ref({ fromDate: todayIso, toDate: todayIso, reason: '', kind: 'wfh' as 'wfh' | 'on_duty', dutyLocation: '' })
+const form = ref({ fromDate: todayIso, toDate: todayIso, startTime: '09:00', endTime: '18:00', reason: '', kind: 'wfh' as 'wfh' | 'on_duty', dutyLocation: '' })
+// A one-day application records the hours it covers.
+const singleDay = computed(() => !form.value.toDate || form.value.toDate === form.value.fromDate)
 const formError = ref('')
 const message = ref('')
 const openFormOn = (date: string) => {
-  form.value = { fromDate: date, toDate: date, reason: '', kind: 'wfh', dutyLocation: '' }
+  form.value = { fromDate: date, toDate: date, startTime: '09:00', endTime: '18:00', reason: '', kind: 'wfh', dutyLocation: '' }
   formError.value = ''
   showForm.value = true
 }
@@ -87,11 +89,14 @@ const submitForm = async () => {
   const f = form.value
   if (!f.fromDate) return (formError.value = 'Choose the start date')
   if (f.toDate && f.toDate < f.fromDate) return (formError.value = 'The end date must be on or after the start date')
+  if (singleDay.value && (!f.startTime || !f.endTime)) return (formError.value = 'Enter the start and end time for the day')
+  if (singleDay.value && f.endTime <= f.startTime) return (formError.value = 'End time must be after the start time')
   if (f.kind === 'on_duty' && !f.dutyLocation.trim()) return (formError.value = 'Enter where you will be on duty')
   if (f.reason.trim().length < 5) return (formError.value = 'Please give a reason (at least 5 characters)')
   const onDuty = f.kind === 'on_duty'
   const { error: err } = await apply({
     fromDate: f.fromDate, toDate: f.toDate || f.fromDate, reason: f.reason.trim(), kind: f.kind,
+    ...(singleDay.value ? { startTime: f.startTime, endTime: f.endTime } : {}),
     ...(onDuty ? { dutyLocation: f.dutyLocation.trim() } : {}),
   })
   if (err) return (formError.value = (err as ApiError).data || 'Could not send the application')
@@ -152,7 +157,10 @@ const withdraw = (r: RemoteWorkRequest) => {
   })
 }
 
-const range = (r: RemoteWorkRequest) => (r.fromDate === r.toDate ? formatDay(r.fromDate) : `${formatDay(r.fromDate)} – ${formatDay(r.toDate)}`)
+const range = (r: RemoteWorkRequest) =>
+  r.fromDate === r.toDate
+    ? `${formatDay(r.fromDate)}${r.startTime && r.endTime ? `, ${r.startTime}–${r.endTime}` : ''}`
+    : `${formatDay(r.fromDate)} – ${formatDay(r.toDate)}`
 const STATUS: Record<RemoteWorkRequest['status'], string> = {
   Pending: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400',
   Approved: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400',
@@ -294,6 +302,16 @@ const inputCls =
           <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">
             To
             <input v-model="form.toDate" type="date" :min="form.fromDate" :max="shift(60)" :class="inputCls" />
+          </label>
+        </div>
+        <div v-if="singleDay" class="grid grid-cols-2 gap-3" data-wfh-hours>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Start time
+            <input v-model="form.startTime" type="time" required :class="inputCls" aria-label="Start time" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            End time
+            <input v-model="form.endTime" type="time" required :class="inputCls" aria-label="End time" />
           </label>
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400">

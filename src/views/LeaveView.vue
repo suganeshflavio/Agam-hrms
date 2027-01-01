@@ -8,12 +8,10 @@ import {
   CalendarPlus,
   CheckCircle2,
   XCircle,
-  CalendarCheck2,
   X,
   Calendar,
   Layers,
   Sparkles,
-  ShieldAlert,
   Check,
   Building,
   Plus,
@@ -104,7 +102,12 @@ const employeeOptions = computed(() => {
 })
 
 // Leave types come from the company's leave policies.
-const leaveTypeOptions = computed(() => (policies.value || []).map((p) => ({ value: p.name, label: p.name })))
+// The summary cards were dropped from this screen (balances are on the dashboard),
+// so your own balance shows next to each leave type when you apply for yourself.
+const leaveTypeOptions = computed(() => (policies.value || []).map((p) => {
+  const bal = canApplyForOthers.value ? undefined : (leaveBalances.value || []).find((b) => b.leaveType === p.name)
+  return { value: p.name, label: bal ? `${p.name} (${bal.available} day${bal.available === 1 ? '' : 's'} left)` : p.name }
+}))
 
 // Form Setup with VeeValidate + Zod
 const leaveFormSchema = z
@@ -263,8 +266,6 @@ const handleStatusChange = (leave: LeaveRequest, status: 'Approved' | 'Rejected'
 }
 
 // Summary Metrics
-const pendingCount = computed(() => scopedLeaves.value.filter((l) => l.status === 'Pending').length)
-const approvedCount = computed(() => scopedLeaves.value.filter((l) => l.status === 'Approved').length)
 
 // ==========================================
 // Policy Modal & Form (Admin Only)
@@ -592,55 +593,6 @@ const { page: pageHolidays, pageItems: pageItemsHolidays, total: totalHolidays, 
     >
       <CheckCircle2 class="w-5 h-5 text-emerald-500 shrink-0" />
       <span>{{ notification }}</span>
-    </div>
-
-    <!-- Leave Balance KPI Cards -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <!-- My leave balances (from the backend) -->
-      <div
-        v-for="balance in leaveBalances || []"
-        :key="balance.policyId"
-        class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs"
-      >
-        <div class="flex items-center justify-between text-slate-400">
-          <span class="text-xs font-semibold">{{ balance.leaveType }}</span>
-          <CalendarCheck2 class="w-4 h-4 text-[#1989d9]" />
-        </div>
-        <p class="text-2xl font-black text-slate-900 dark:text-white mt-1">{{ balance.available }} Days</p>
-        <p class="text-[10px] text-slate-400 mt-0.5">
-          {{ balance.used }} taken • {{ balance.allocated }} allowance<span v-if="balance.pending > 0"> • {{ balance.pending }} pending</span>
-        </p>
-      </div>
-      <div
-        v-if="currentUserId && !(leaveBalances || []).length"
-        class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center text-xs text-slate-400"
-      >
-        No leave balances yet
-      </div>
-      <div
-        v-else-if="!currentUserId"
-        class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 flex items-center text-xs text-slate-500"
-      >
-        Your login isn't linked to an employee profile, so there's no personal leave balance to show.
-      </div>
-
-      <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div class="flex items-center justify-between text-slate-400">
-          <span class="text-xs font-semibold">Pending Approvals</span>
-          <ShieldAlert class="w-4 h-4 text-amber-500" />
-        </div>
-        <p class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{{ pendingCount }}</p>
-        <p class="text-[10px] text-slate-400 mt-0.5">Awaiting manager action</p>
-      </div>
-
-      <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div class="flex items-center justify-between text-slate-400">
-          <span class="text-xs font-semibold">Total Approved</span>
-          <CheckCircle2 class="w-4 h-4 text-[#1989d9]" />
-        </div>
-        <p class="text-2xl font-black text-[#0e6db3] dark:text-[#38a5e4] mt-1">{{ approvedCount }}</p>
-        <p class="text-[10px] text-slate-400 mt-0.5">All approved requests shown</p>
-      </div>
     </div>
 
     <!-- Section + status filter as dropdowns (one compact row) -->

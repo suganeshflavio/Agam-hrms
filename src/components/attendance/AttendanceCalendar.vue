@@ -269,6 +269,9 @@ const submitForm = async () => {
   if (form.value.checkIn && form.value.checkOut && form.value.checkOut <= form.value.checkIn)
     return (formError.value = 'Check-out must be after check-in')
   if (day.date > todayIso) return (formError.value = 'You can only regularize today or an earlier day')
+  const recordedIn = to24h(day.checkIn)
+  if (recordedIn && form.value.checkIn && form.value.checkIn > recordedIn)
+    return (formError.value = `Check-in can only be moved earlier than your recorded check-in (${day.checkIn})`)
   if (day.date === todayIso) {
     const now = nowHHMM()
     if ((form.value.checkIn && form.value.checkIn > now) || (form.value.checkOut && form.value.checkOut > now))

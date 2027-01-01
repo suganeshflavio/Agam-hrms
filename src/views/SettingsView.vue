@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Award, Banknote, Building, CalendarCheck, CheckCircle2, Clock, GitBranch, MapPin, Megaphone, Network, ShieldCheck, SlidersHorizontal,
+  Award, Banknote, Building, CalendarCheck, CheckCircle2, Clock, GitBranch, IdCard, MapPin, Megaphone, Network, ShieldCheck, SlidersHorizontal,
 } from '@lucide/vue'
 import AdminView from '@/views/AdminView.vue'
 import { apiRequest, type ApiError } from '@/services/apiClient'
@@ -41,6 +41,8 @@ const section = computed<Section>(() => {
 const sectionLabel = computed(() => SECTIONS.flatMap((g) => g.items).find((i) => i.id === section.value)?.label)
 const pick = (id: Section) => router.replace({ query: { ...route.query, section: id } })
 interface CompanySettings {
+  employee?: { code_prefix?: string | null }
+  next_employee_code?: string | null
   leave?: { encashment_enabled?: boolean }
   payroll?: { module_enabled?: boolean }
   attendance?: { late_regularizations_per_month?: number | null }
@@ -54,12 +56,15 @@ const saving = ref(false)
 const loadError = ref('')
 const saveError = ref('')
 const saved = ref('')
-const form = reactive({ payrollEnabled: false, encashmentEnabled: true, lateLimitOn: false, lateLimit: 3 as number | '' })
+const form = reactive({ payrollEnabled: false, encashmentEnabled: true, lateLimitOn: false, lateLimit: 3 as number | '', codePrefix: '' })
+const nextEmployeeCode = ref('')
 
 onMounted(async () => {
   try {
     const s = await apiRequest<CompanySettings>('/administration/company/settings')
     form.payrollEnabled = s.payroll?.module_enabled === true
+    form.codePrefix = s.employee?.code_prefix || ''
+    nextEmployeeCode.value = s.next_employee_code || ''
     form.encashmentEnabled = s.leave?.encashment_enabled !== false
     const late = s.attendance?.late_regularizations_per_month
     form.lateLimitOn = late != null
@@ -103,16 +108,24 @@ const save = async () => {
     saveError.value = 'Enter 0 to 31 late-punch regularizations per month'
     return
   }
+  const prefix = form.codePrefix.trim().toUpperCase()
+  if (prefix && !/^[A-Z]{2,5}$/.test(prefix)) {
+    saveError.value = 'Employee ID prefix must be 2 to 5 letters, e.g. AGM'
+    return
+  }
   saving.value = true
   try {
-    await apiRequest('/administration/company/settings', {
+    const res = await apiRequest<CompanySettings>('/administration/company/settings', {
       method: 'PATCH',
       body: {
         settings: {
           attendance: { late_regularizations_per_month: form.lateLimitOn ? limit : null },
+          employee: { code_prefix: prefix || null },
         },
       },
     })
+    form.codePrefix = prefix
+    nextEmployeeCode.value = res.next_employee_code || nextEmployeeCode.value
     saved.value = 'Settings saved'
     void refreshSession()
   } catch (err) {
@@ -193,6 +206,27 @@ const card = 'rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 
                 <span class="relative w-10 h-6 rounded-full bg-slate-300 dark:bg-slate-700 peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
                 {{ form.encashmentEnabled ? 'On' : 'Off' }}
               </label>
+            </div>
+          </section>
+
+          <section :class="card" data-setting="employee-code">
+            <div class="flex items-start gap-4">
+              <span class="w-10 h-10 rounded-2xl bg-[#1989d9]/10 text-[#1989d9] flex items-center justify-center shrink-0"><IdCard class="w-5 h-5" /></span>
+              <div class="flex-1 min-w-0 space-y-3">
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900 dark:text-white">Employee ID format</h2>
+                  <p class="text-xs text-slate-500 mt-0.5">New employees get the prefix followed by a 4-digit number. Existing IDs don't change.</p>
+                </div>
+                <label class="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  Prefix
+                  <input
+                    v-model="form.codePrefix" type="text" maxlength="5" :disabled="!canEdit" aria-label="Employee ID prefix"
+                    :placeholder="nextEmployeeCode.replace(/\d+$/, '') || 'AGM'"
+                    class="w-24 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono uppercase"
+                  />
+                  <span v-if="nextEmployeeCode" class="text-slate-500">Next ID: <span class="font-mono font-bold text-slate-800 dark:text-slate-100" data-next-code>{{ form.codePrefix.trim() ? form.codePrefix.trim().toUpperCase() + nextEmployeeCode.replace(/^[A-Z]+/, '') : nextEmployeeCode }}</span></span>
+                </label>
+              </div>
             </div>
           </section>
 
